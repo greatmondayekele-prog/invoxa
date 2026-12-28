@@ -43,6 +43,7 @@ jobs:
           ls -l assets/icon.png
           sed -i 's/android:label="invoxa"/android:label="Invoxa"/' android/app/src/main/AndroidManifest.xml
           grep android:label android/app/src/main/AndroidManifest.xml
+                    sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/><application|' android/app/src/main/AndroidManifest.xml
 
       - name: Install dependencies
         run: flutter pub get
