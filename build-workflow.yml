@@ -1,0 +1,65 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Scaffold Android platform and restore app files
+        run: |
+          if [ ! -d android ]; then
+            mkdir -p /tmp/keep
+            cp lib/main.dart /tmp/keep/main.dart
+            cp pubspec.yaml /tmp/keep/pubspec.yaml
+            flutter create --platforms=android --org com.gem --project-name invoxa .
+            cp /tmp/keep/main.dart lib/main.dart
+            cp /tmp/keep/pubspec.yaml pubspec.yaml
+          fi
+          rm -rf test analysis_options.yaml
+          mkdir -p assets
+          base64 -d assets/icon.png.b64 > assets/icon.png
+          ls -l assets/icon.png
+          sed -i 's/android:label="invoxa"/android:label="Invoxa"/' android/app/src/main/AndroidManifest.xml
+          grep android:label android/app/src/main/AndroidManifest.xml
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate launcher icons
+        run: dart run flutter_launcher_icons
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Prepare artifact
+        run: cp build/app/outputs/flutter-apk/app-release.apk Invoxa.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: invoxa-apk
+          path: |
+            Invoxa.apk
+            build/app/outputs/flutter-apk/app-release.apk
