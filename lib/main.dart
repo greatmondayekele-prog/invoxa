@@ -14,10 +14,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 // ---------------------------------------------------------------------------
 // Invoxa by GEM — invoice app for small businesses.
-// Flat dark + flat gold design. No gradients anywhere.
+// Premium glossy black + metallic gold design (shiny, realistic).
 // ---------------------------------------------------------------------------
 
-// Appearance (Profile -> Appearance). Flat colors only, no gradients.
+// Appearance (Profile -> Appearance). Glossy accent treatments.
 // Globals are loaded from SharedPreferences in main() before first frame,
 // and themeVersion rebuilds the app instantly when they change.
 bool kLightMode = false;
@@ -43,20 +43,68 @@ final ValueNotifier<int> themeVersion = ValueNotifier<int>(0);
 
 Color get kAccent => kAccents[kAccentIndex].color;
 Color get kBg =>
-    kLightMode ? const Color(0xFFF6F6F4) : const Color(0xFF101010);
-Color get kCard => kLightMode ? Colors.white : const Color(0xFF1C1C1C);
+    kLightMode ? const Color(0xFFF3EFE6) : const Color(0xFF080809);
+Color get kCard => kLightMode ? Colors.white : const Color(0xFF17171B);
 Color get kCardAlt =>
-    kLightMode ? const Color(0xFFECECEA) : const Color(0xFF242424);
+    kLightMode ? const Color(0xFFEDE8DC) : const Color(0xFF222228);
 Color get kGold => kAccent;
 const Color kGreen = Color(0xFF2ECC71);
 Color get kMuted =>
     kLightMode ? const Color(0xFF666666) : const Color(0xFF9A9A9A);
 Color get kBorder =>
-    kLightMode ? const Color(0xFFDDDDD8) : const Color(0xFF2E2E2E);
+    kLightMode ? const Color(0xFFE2DCCB) : const Color(0xFF2C2C33);
 Color get kText => kLightMode ? const Color(0xFF161616) : Colors.white;
 Color onColor(Color c) =>
     c.computeLuminance() > 0.35 ? Colors.black : Colors.white;
 Color get kOnAccent => onColor(kAccent);
+
+/// Lighten (positive) or darken (negative) a color, keeping its hue.
+Color shade(Color c, double amount) {
+  final HSLColor hsl = HSLColor.fromColor(c);
+  final double l = (hsl.lightness + amount).clamp(0.0, 1.0).toDouble();
+  return hsl.withLightness(l).toColor();
+}
+
+/// Metallic, glossy gradient for an accent color (bright sheen top-left).
+LinearGradient glossy(Color c) => LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: <Color>[shade(c, 0.16), c, shade(c, -0.10)],
+      stops: const <double>[0.0, 0.45, 1.0],
+    );
+
+/// Subtle layered card surface with depth (dark glass / warm white).
+LinearGradient cardGradient() => LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: kLightMode
+          ? const <Color>[Colors.white, Color(0xFFFBF7EC)]
+          : const <Color>[Color(0xFF1E1E24), Color(0xFF121216)],
+    );
+
+List<BoxShadow> premiumShadow([Color? glow]) => <BoxShadow>[
+      BoxShadow(
+        color: Colors.black.withValues(alpha: kLightMode ? 0.10 : 0.45),
+        blurRadius: 18,
+        offset: const Offset(0, 8),
+      ),
+      if (glow != null)
+        BoxShadow(
+          color: glow.withValues(alpha: 0.28),
+          blurRadius: 22,
+          offset: const Offset(0, 6),
+        ),
+    ];
+
+BoxDecoration premiumCard({double radius = 20, Color? glow}) => BoxDecoration(
+      gradient: cardGradient(),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(
+          color: kLightMode
+              ? const Color(0xFFE7DFC9)
+              : Colors.white.withValues(alpha: 0.07)),
+      boxShadow: premiumShadow(glow),
+    );
 
 Future<void> saveAppearance() async {
   final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -65,7 +113,7 @@ Future<void> saveAppearance() async {
 }
 
 /// Current app version. Bump together with pubspec.yaml and version.json.
-const String currentVersion = '1.0.5';
+const String currentVersion = '1.0.6';
 
 String _grouped(double value) {
   final bool negative = value < 0;
@@ -507,6 +555,42 @@ class InvoxaApp extends StatelessWidget {
             scaffoldBackgroundColor: kBg,
             colorScheme: scheme,
             useMaterial3: true,
+            elevatedButtonTheme: ElevatedButtonThemeData(
+              style: ElevatedButton.styleFrom(
+                elevation: 6,
+                shadowColor: kGold.withValues(alpha: 0.45),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+                textStyle: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            floatingActionButtonTheme: FloatingActionButtonThemeData(
+              elevation: 10,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(30)),
+            ),
+            navigationBarTheme: NavigationBarThemeData(
+              elevation: 12,
+              shadowColor: Colors.black.withValues(alpha: 0.5),
+              labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>(
+                (Set<WidgetState> states) => TextStyle(
+                  fontSize: 12,
+                  fontWeight: states.contains(WidgetState.selected)
+                      ? FontWeight.bold
+                      : FontWeight.normal,
+                  color: states.contains(WidgetState.selected)
+                      ? kGold
+                      : kMuted,
+                ),
+              ),
+            ),
+            snackBarTheme: SnackBarThemeData(
+              backgroundColor: kCardAlt,
+              contentTextStyle: TextStyle(color: kText),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+            ),
           ),
           home: const RootScreen(),
         );
@@ -638,6 +722,9 @@ class _RootScreenState extends State<RootScreen> {
           ? FloatingActionButton.extended(
               backgroundColor: kGold,
               foregroundColor: kOnAccent,
+              elevation: 10,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(30)),
               onPressed: () => _openEditor(),
               icon: const Icon(Icons.add),
               label: const Text('New Invoice',
@@ -646,28 +733,28 @@ class _RootScreenState extends State<RootScreen> {
           : null,
       bottomNavigationBar: NavigationBar(
         backgroundColor: kCard,
-        indicatorColor: kGold,
+        indicatorColor: kGold.withValues(alpha: 0.18),
         selectedIndex: _tab,
         onDestinationSelected: (int i) => setState(() => _tab = i),
         destinations: <NavigationDestination>[
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home, color: kOnAccent),
+            selectedIcon: Icon(Icons.home, color: kGold),
             label: 'Home',
           ),
           NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long, color: kOnAccent),
+            selectedIcon: Icon(Icons.receipt_long, color: kGold),
             label: 'Invoices',
           ),
           NavigationDestination(
             icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart, color: kOnAccent),
+            selectedIcon: Icon(Icons.bar_chart, color: kGold),
             label: 'Reports',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: kOnAccent),
+            selectedIcon: Icon(Icons.person, color: kGold),
             label: 'Profile',
           ),
         ],
@@ -685,9 +772,22 @@ Widget statusChip(bool paid) {
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.15),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: <Color>[
+          color.withValues(alpha: 0.28),
+          color.withValues(alpha: 0.12),
+        ],
+      ),
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: color),
+      border: Border.all(color: color.withValues(alpha: 0.75)),
+      boxShadow: <BoxShadow>[
+        BoxShadow(
+            color: color.withValues(alpha: 0.22),
+            blurRadius: 8,
+            offset: const Offset(0, 2)),
+      ],
     ),
     child: Text(
       paid ? 'PAID' : 'UNPAID',
@@ -708,18 +808,20 @@ Widget invoiceTile(Invoice invoice, VoidCallback onTap,
       : invoice.customer.trim()[0].toUpperCase();
   return Container(
     margin: const EdgeInsets.only(bottom: 12),
-    decoration: BoxDecoration(
-      color: kCard,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: kBorder),
-    ),
+    decoration: premiumCard(radius: 18),
     child: ListTile(
       onTap: onTap,
       contentPadding:
           const EdgeInsets.only(left: 16, right: 4, top: 8, bottom: 8),
-      leading: CircleAvatar(
-        radius: 24,
-        backgroundColor: kGold,
+      leading: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          gradient: glossy(kGold),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: premiumShadow(kGold),
+        ),
+        alignment: Alignment.center,
         child: Text(
           initial,
           style: TextStyle(
@@ -771,38 +873,45 @@ Widget invoiceTile(Invoice invoice, VoidCallback onTap,
   );
 }
 
-Widget statCard(String label, String value, Color accent) {
+Widget statCard(String label, String value, Color accent,
+    {IconData icon = Icons.check_circle_outline,
+    String? subtitle,
+    bool filled = false}) {
+  final Color fg = filled ? onColor(accent) : kText;
+  final Color sub = filled ? onColor(accent).withValues(alpha: 0.75) : kMuted;
   return Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: kCard,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: kBorder),
-    ),
+    padding: const EdgeInsets.all(18),
+    decoration: filled
+        ? BoxDecoration(
+            gradient: glossy(accent),
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: premiumShadow(accent),
+          )
+        : premiumCard(radius: 22),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Container(
-              width: 10,
-              height: 10,
-              decoration:
-                  BoxDecoration(color: accent, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 8),
-            Text(label, style: TextStyle(color: kMuted, fontSize: 13)),
-          ],
-        ),
-        const SizedBox(height: 8),
+        Icon(icon, color: filled ? fg : accent, size: 26),
+        const SizedBox(height: 12),
+        Text(label,
+            style: TextStyle(
+                color: filled ? fg : kMuted,
+                fontSize: 14,
+                fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
             value,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            style: TextStyle(
+                color: fg, fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 0.2),
           ),
         ),
+        if (subtitle != null) ...<Widget>[
+          const SizedBox(height: 4),
+          Text(subtitle, style: TextStyle(color: sub, fontSize: 12)),
+        ],
       ],
     ),
   );
@@ -817,16 +926,16 @@ InputDecoration fieldDecoration(String label, {String? hint}) {
     filled: true,
     fillColor: kCard,
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: kBorder),
     ),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: kBorder),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: kGold, width: 1.5),
+      borderSide: BorderSide(color: kGold, width: 2),
     ),
   );
 }
@@ -836,7 +945,8 @@ Widget sectionTitle(String text) {
     padding: const EdgeInsets.only(bottom: 12),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      style: const TextStyle(
+          fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 0.2),
     ),
   );
 }
@@ -913,16 +1023,20 @@ class HomeTab extends StatelessWidget {
                   Text('Invoxa',
                       style: TextStyle(
                           fontSize: 24, fontWeight: FontWeight.bold)),
-                  Text('by GEM',
-                      style: TextStyle(
-                          color: kGold, fontWeight: FontWeight.bold)),
+                  Text(
+                      store.profile.name.trim().isEmpty
+                          ? 'Invoices. Receipts. Paid.'
+                          : store.profile.name.trim(),
+                      style: TextStyle(color: kMuted, fontSize: 13)),
                 ],
               ),
               const Spacer(),
-              IconButton(
-                onPressed: onProfile,
-                icon: const Icon(Icons.settings_outlined),
-                color: kText,
+              Container(
+                decoration: premiumCard(radius: 30),
+                child: IconButton(
+                  onPressed: onProfile,
+                  icon: Icon(Icons.settings_outlined, color: kGold),
+                ),
               ),
             ],
           ),
@@ -933,9 +1047,11 @@ class HomeTab extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: kCard,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: kGold, width: 1.5),
+                  gradient: cardGradient(),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                      color: kGold.withValues(alpha: 0.65), width: 1.5),
+                  boxShadow: premiumShadow(kGold),
                 ),
                 child: Row(
                   children: <Widget>[
@@ -964,37 +1080,79 @@ class HomeTab extends StatelessWidget {
             const SizedBox(height: 12),
           ],
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              color: kCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: kBorder),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: kLightMode
+                    ? <Color>[shade(kGold, 0.22), kGold, shade(kGold, -0.08)]
+                    : <Color>[
+                        const Color(0xFF26221A),
+                        const Color(0xFF141416),
+                        const Color(0xFF0C0C0E),
+                      ],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                  color: kGold.withValues(alpha: kLightMode ? 0.0 : 0.35)),
+              boxShadow: premiumShadow(kGold),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Total invoiced',
-                    style: TextStyle(color: kMuted, fontSize: 13)),
-                const SizedBox(height: 6),
+                Row(
+                  children: <Widget>[
+                    Text('TOTAL INVOICED',
+                        style: TextStyle(
+                            color: kLightMode ? kOnAccent : kMuted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.4)),
+                    const Spacer(),
+                    Icon(Icons.trending_up,
+                        color: kLightMode ? kOnAccent : kGold, size: 20),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     money(totalInvoiced),
-                    style: const TextStyle(
-                        fontSize: 34, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        color: kLightMode ? kOnAccent : kText,
+                        fontSize: 38,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.2),
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                    '${store.invoices.length} invoice${store.invoices.length == 1 ? '' : 's'} total',
+                    style: TextStyle(
+                        color: kLightMode
+                            ? kOnAccent.withValues(alpha: 0.75)
+                            : kMuted,
+                        fontSize: 13)),
               ],
             ),
           ),
           const SizedBox(height: 12),
           Row(
             children: <Widget>[
-              Expanded(child: statCard('Paid', money(paidTotal), kGreen)),
+              Expanded(
+                  child: statCard('Paid', money(paidTotal), kGold,
+                      icon: Icons.check_circle_outline,
+                      filled: true,
+                      subtitle:
+                          '${store.invoices.where((Invoice i) => i.paid).length} invoices')),
               const SizedBox(width: 12),
               Expanded(
-                  child: statCard('Outstanding', money(outstanding), kGold)),
+                  child: statCard('Outstanding', money(outstanding), kGold,
+                      icon: Icons.schedule_outlined,
+                      subtitle:
+                          '${store.invoices.where((Invoice i) => !i.paid).length} invoices')),
             ],
           ),
           const SizedBox(height: 28),
@@ -1171,20 +1329,19 @@ class ReportsTab extends StatelessWidget {
           const SizedBox(height: 20),
           Row(
             children: <Widget>[
-              Expanded(child: statCard('Paid', money(paidTotal), kGreen)),
+              Expanded(
+                  child: statCard('Paid', money(paidTotal), kGold,
+                      icon: Icons.check_circle_outline, filled: true)),
               const SizedBox(width: 12),
               Expanded(
-                  child: statCard('Outstanding', money(unpaidTotal), kGold)),
+                  child: statCard('Outstanding', money(unpaidTotal), kGold,
+                      icon: Icons.schedule_outlined)),
             ],
           ),
           const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: kCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: kBorder),
-            ),
+            decoration: premiumCard(radius: 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -1225,11 +1382,7 @@ class ReportsTab extends StatelessWidget {
             ...top.take(5).map((MapEntry<String, double> e) => Container(
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: kCard,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: kBorder),
-                  ),
+                  decoration: premiumCard(radius: 18),
                   child: Row(
                     children: <Widget>[
                       CircleAvatar(
@@ -1401,11 +1554,7 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget _appearanceSection() {
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: kCard,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
-      ),
+      decoration: premiumCard(radius: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -1439,8 +1588,9 @@ class _ProfileTabState extends State<ProfileTab> {
                         width: 46,
                         height: 46,
                         decoration: BoxDecoration(
-                          color: option.color,
+                          gradient: glossy(option.color),
                           shape: BoxShape.circle,
+                          boxShadow: premiumShadow(option.color),
                           border: Border.all(
                             color: selected ? kText : kBorder,
                             width: selected ? 3 : 1,
@@ -1502,11 +1652,7 @@ class _ProfileTabState extends State<ProfileTab> {
     }
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: kCard,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
-      ),
+      decoration: premiumCard(radius: 20),
       child: Row(
         children: <Widget>[
           Container(
@@ -1636,11 +1782,7 @@ class _ProfileTabState extends State<ProfileTab> {
           const SizedBox(height: 28),
           Container(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: kCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: kBorder),
-            ),
+            decoration: premiumCard(radius: 20),
             child: Column(
               children: <Widget>[
                 ClipRRect(
@@ -1881,11 +2023,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: kCard,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: kBorder),
-        ),
+        decoration: premiumCard(radius: 18),
         child: Row(
           children: <Widget>[
             Icon(Icons.calendar_today_outlined,
@@ -1985,11 +2123,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
             return Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: kCard,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: kBorder),
-              ),
+              decoration: premiumCard(radius: 18),
               child: Column(
                 children: <Widget>[
                   Row(
@@ -2095,11 +2229,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: kCard,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: kBorder),
-            ),
+            decoration: premiumCard(radius: 18),
             child: Column(
               children: <Widget>[
                 _totalRow('Subtotal', money(_subtotal)),
@@ -2121,11 +2251,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            decoration: BoxDecoration(
-              color: kCard,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: kBorder),
-            ),
+            decoration: premiumCard(radius: 18),
             child: Row(
               children: <Widget>[
                 const Text('Already paid?',
@@ -2598,8 +2724,14 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[Colors.white, Color(0xFFFFFBF0)],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: kGold.withValues(alpha: 0.45)),
+              boxShadow: premiumShadow(kGold),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2645,9 +2777,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       children: <Widget>[
                         Text('INVOICE',
                             style: TextStyle(
-                                color: kGold,
+                                color: shade(kGold, -0.08),
                                 fontSize: 22,
-                                fontWeight: FontWeight.bold)),
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.2)),
                         Text(inv.number,
                             style: const TextStyle(
                                 color: Colors.black,
