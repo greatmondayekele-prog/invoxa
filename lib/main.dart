@@ -65,7 +65,7 @@ Future<void> saveAppearance() async {
 }
 
 /// Current app version. Bump together with pubspec.yaml and version.json.
-const String currentVersion = '1.0.4';
+const String currentVersion = '1.0.5';
 
 String _grouped(double value) {
   final bool negative = value < 0;
