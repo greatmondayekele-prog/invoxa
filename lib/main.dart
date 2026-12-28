@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -1257,16 +1258,27 @@ class _ProfileTabState extends State<ProfileTab> {
 
   Future<void> _pickLogo() async {
     try {
-      final XFile? picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 512,
-        maxHeight: 512,
-        imageQuality: 85,
+      const XTypeGroup images = XTypeGroup(
+        label: 'images',
+        extensions: <String>['png', 'jpg', 'jpeg', 'webp'],
+        mimeTypes: <String>['image/png', 'image/jpeg', 'image/webp'],
+      );
+      final XFile? picked = await openFile(
+        acceptedTypeGroups: const <XTypeGroup>[images],
       );
       if (picked == null) return;
-      final Uint8List bytes = await picked.readAsBytes();
-      if (bytes.isEmpty) throw Exception('empty image');
-      setState(() => _logoBase64 = base64Encode(bytes));
+      final Uint8List raw = await picked.readAsBytes();
+      if (raw.isEmpty) throw Exception('empty image');
+      // Downscale to max 512px so storage stays small.
+      final ui.Codec codec = await ui.instantiateImageCodec(
+        raw,
+        targetWidth: 512,
+      );
+      final ui.FrameInfo frame = await codec.getNextFrame();
+      final ByteData? png =
+          await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) throw Exception('could not decode image');
+      setState(() => _logoBase64 = base64Encode(png.buffer.asUint8List()));
       await _save(message: 'Logo saved — it now shows on your invoices');
     } catch (_) {
       if (mounted) {

@@ -17,7 +17,7 @@ dependencies:
   path_provider: ^2.1.4
   intl: ^0.20.2
   url_launcher: ^6.3.0
-  image_picker: 1.1.2
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:
@@ -37,5 +37,3 @@ flutter_launcher_icons:
   adaptive_icon_background: "#101010"
   adaptive_icon_foreground: "assets/icon.png"
 
-dependency_overrides:
-  image_picker_android: 0.8.12+21
