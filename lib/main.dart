@@ -65,7 +65,7 @@ Future<void> saveAppearance() async {
 }
 
 /// Current app version. Bump together with pubspec.yaml and version.json.
-const String currentVersion = '1.0.2';
+const String currentVersion = '1.0.3';
 
 String _grouped(double value) {
   final bool negative = value < 0;
@@ -303,8 +303,8 @@ class Invoice {
 
 class BusinessProfile {
   BusinessProfile({
-    this.name = 'GEM Graphics & Animation',
-    this.phone = '08068648958',
+    this.name = '',
+    this.phone = '',
     this.email = '',
     this.address = '',
     this.bankName = '',
@@ -330,6 +330,9 @@ class BusinessProfile {
       return null;
     }
   }
+
+  String get displayName =>
+      name.trim().isEmpty ? 'Your Business' : name.trim();
 
   bool get hasBank =>
       bankName.trim().isNotEmpty || accountNumber.trim().isNotEmpty;
@@ -359,8 +362,8 @@ class BusinessProfile {
 
   factory BusinessProfile.fromJson(Map<String, dynamic> json) =>
       BusinessProfile(
-        name: (json['name'] ?? 'GEM Graphics & Animation') as String,
-        phone: (json['phone'] ?? '08068648958') as String,
+        name: (json['name'] ?? '') as String,
+        phone: (json['phone'] ?? '') as String,
         email: (json['email'] ?? '') as String,
         address: (json['address'] ?? '') as String,
         bankName: (json['bankName'] ?? '') as String,
@@ -892,6 +895,42 @@ class HomeTab extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
+          if (store.profile.name.trim().isEmpty) ...<Widget>[
+            GestureDetector(
+              onTap: onProfile,
+              child: Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: kCard,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: kGold, width: 1.5),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.storefront_outlined, color: kGold, size: 30),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const Text('Set up your business',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Add your business name, logo and bank details so your invoices look like yours.',
+                            style: TextStyle(color: kMuted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: kGold),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -1485,13 +1524,13 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Widget _field(TextEditingController controller, String label,
-      {TextInputType? keyboard}) {
+      {TextInputType? keyboard, String? hint}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextField(
         controller: controller,
         keyboardType: keyboard,
-        decoration: fieldDecoration(label),
+        decoration: fieldDecoration(label, hint: hint),
       ),
     );
   }
@@ -1516,16 +1555,16 @@ class _ProfileTabState extends State<ProfileTab> {
           sectionTitle('Business details'),
           _logoSection(),
           const SizedBox(height: 16),
-          _field(_name, 'Business name'),
-          _field(_phone, 'Phone', keyboard: TextInputType.phone),
-          _field(_email, 'Email', keyboard: TextInputType.emailAddress),
-          _field(_address, 'Address'),
+          _field(_name, 'Business name', hint: 'e.g. Your Business Name'),
+          _field(_phone, 'Phone', keyboard: TextInputType.phone, hint: 'e.g. 0803 000 0000'),
+          _field(_email, 'Email', keyboard: TextInputType.emailAddress, hint: 'e.g. hello@yourbusiness.com'),
+          _field(_address, 'Address', hint: 'e.g. 12 Allen Avenue, Ikeja, Lagos'),
           const SizedBox(height: 10),
           sectionTitle('Bank details for payment'),
-          _field(_bankName, 'Bank name'),
+          _field(_bankName, 'Bank name', hint: 'e.g. GTBank'),
           _field(_accountNumber, 'Account number',
-              keyboard: TextInputType.number),
-          _field(_accountName, 'Account name'),
+              keyboard: TextInputType.number, hint: 'e.g. 0123456789'),
+          _field(_accountName, 'Account name', hint: 'e.g. Your Business Name'),
           const SizedBox(height: 8),
           SizedBox(
             height: 54,
@@ -2114,7 +2153,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   String _shareText() {
     final StringBuffer b = StringBuffer();
     b.writeln('*INVOICE ${_invoice.number}*');
-    b.writeln(_profile.name);
+    b.writeln(_profile.displayName);
     if (_profile.phone.isNotEmpty) b.writeln(_profile.phone);
     b.writeln('');
     b.writeln('Billed to: ${_invoice.customer}');
@@ -2207,7 +2246,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                         ),
                         pw.SizedBox(height: 8),
                       ],
-                      pw.Text(_profile.name,
+                      pw.Text(_profile.displayName,
                           style: pw.TextStyle(
                               fontSize: 20, fontWeight: pw.FontWeight.bold)),
                       if (_profile.address.isNotEmpty)
@@ -2514,7 +2553,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(_profile.name,
+                          Text(_profile.displayName,
                               style: const TextStyle(
                                   color: Colors.black,
                                   fontSize: 18,
