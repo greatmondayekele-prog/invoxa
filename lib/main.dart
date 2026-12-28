@@ -402,83 +402,188 @@ class BusinessProfile {
 // Local storage
 // ---------------------------------------------------------------------------
 
+class BusinessAccount {
+  BusinessAccount({
+    required this.id,
+    required this.profile,
+    required this.invoices,
+    required this.counter,
+  });
+
+  final String id;
+  BusinessProfile profile;
+  List<Invoice> invoices;
+  int counter;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'profile': profile.toJson(),
+        'invoices': invoices.map((Invoice i) => i.toJson()).toList(),
+        'counter': counter,
+      };
+
+  factory BusinessAccount.fromJson(Map<String, dynamic> json) =>
+      BusinessAccount(
+        id: (json['id'] ?? '') as String,
+        profile: BusinessProfile.fromJson(
+            (json['profile'] ?? <String, dynamic>{}) as Map<String, dynamic>),
+        invoices: ((json['invoices'] ?? <dynamic>[]) as List<dynamic>)
+            .map((dynamic e) => Invoice.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        counter: (json['counter'] ?? 1) as int,
+      );
+}
+
 class Store {
   Store(this._prefs);
 
   final SharedPreferences _prefs;
 
-  BusinessProfile profile = BusinessProfile();
-  List<Invoice> invoices = <Invoice>[];
-  int counter = 1;
+  List<BusinessAccount> accounts = <BusinessAccount>[];
+  String activeId = '';
+
+  BusinessAccount get active => accounts.firstWhere(
+        (BusinessAccount a) => a.id == activeId,
+        orElse: () => accounts.first,
+      );
+
+  BusinessProfile get profile => active.profile;
+  set profile(BusinessProfile value) => active.profile = value;
+  List<Invoice> get invoices => active.invoices;
+  set invoices(List<Invoice> value) => active.invoices = value;
+  int get counter => active.counter;
+  set counter(int value) => active.counter = value;
 
   static Future<Store> load() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final Store store = Store(prefs);
 
-    final String? profileJson = prefs.getString('profile');
-    if (profileJson != null) {
-      store.profile = BusinessProfile.fromJson(
-          jsonDecode(profileJson) as Map<String, dynamic>);
+    final String? accountsJson = prefs.getString('accounts_v2');
+    if (accountsJson != null) {
+      try {
+        final Map<String, dynamic> data =
+            jsonDecode(accountsJson) as Map<String, dynamic>;
+        store.accounts = ((data['accounts'] ?? <dynamic>[]) as List<dynamic>)
+            .map((dynamic e) =>
+                BusinessAccount.fromJson(e as Map<String, dynamic>))
+            .where((BusinessAccount a) => a.id.isNotEmpty)
+            .toList();
+        store.activeId = (data['activeId'] ?? '') as String;
+      } catch (_) {
+        store.accounts = <BusinessAccount>[];
+      }
     }
 
-    final String? invoicesJson = prefs.getString('invoices');
-    if (invoicesJson != null) {
-      store.invoices = (jsonDecode(invoicesJson) as List<dynamic>)
-          .map((dynamic e) => Invoice.fromJson(e as Map<String, dynamic>))
-          .toList();
-    }
+    if (store.accounts.isEmpty) {
+      // Migrate legacy single-account data into the first account.
+      // Legacy keys are left untouched as a backup.
+      BusinessProfile profile = BusinessProfile();
+      final String? profileJson = prefs.getString('profile');
+      if (profileJson != null) {
+        try {
+          profile = BusinessProfile.fromJson(
+              jsonDecode(profileJson) as Map<String, dynamic>);
+        } catch (_) {}
+      }
+      List<Invoice> invoices = <Invoice>[];
+      final String? invoicesJson = prefs.getString('invoices');
+      if (invoicesJson != null) {
+        try {
+          invoices = (jsonDecode(invoicesJson) as List<dynamic>)
+              .map((dynamic e) => Invoice.fromJson(e as Map<String, dynamic>))
+              .toList();
+        } catch (_) {}
+      }
+      int counter = prefs.getInt('counter') ?? 1;
 
-    store.counter = prefs.getInt('counter') ?? 1;
+      if (!(prefs.getBool('seeded') ?? false)) {
+        invoices = <Invoice>[
+          Invoice(
+            id: 'sample-1',
+            number: 'INV-0001',
+            customer: 'Sample Customer',
+            phone: '',
+            date: DateTime.now(),
+            dueDate: DateTime.now().add(const Duration(days: 7)),
+            items: <InvoiceItem>[
+              InvoiceItem(name: 'Logo design', qty: 1, price: 50000),
+            ],
+            discountPct: 0,
+            vatPct: 0,
+            notes: 'Sample invoice — delete me anytime.',
+            paid: false,
+          ),
+        ];
+        counter = 2;
+        await prefs.setBool('seeded', true);
+      }
 
-    if (!(prefs.getBool('seeded') ?? false)) {
-      // One clearly-labelled sample so the first open is not empty.
-      store.invoices = <Invoice>[
-        Invoice(
-          id: 'sample-1',
-          number: 'INV-0001',
-          customer: 'Sample Customer',
-          phone: '',
-          date: DateTime.now(),
-          dueDate: DateTime.now().add(const Duration(days: 7)),
-          items: <InvoiceItem>[
-            InvoiceItem(name: 'Logo design', qty: 1, price: 50000),
-          ],
-          discountPct: 0,
-          vatPct: 0,
-          notes: 'Sample invoice — delete me anytime.',
-          paid: false,
+      store.accounts = <BusinessAccount>[
+        BusinessAccount(
+          id: 'account-1',
+          profile: profile,
+          invoices: invoices,
+          counter: counter,
         ),
       ];
-      store.counter = 2;
-      await prefs.setBool('seeded', true);
-      await store.saveInvoices();
-      await store.saveCounter();
+      store.activeId = 'account-1';
+      await store.saveAll();
     }
 
+    if (!store.accounts.any((BusinessAccount a) => a.id == store.activeId)) {
+      store.activeId = store.accounts.first.id;
+    }
     store._sort();
     return store;
   }
 
   void _sort() {
-    invoices.sort((Invoice a, Invoice b) => b.date.compareTo(a.date));
+    for (final BusinessAccount a in accounts) {
+      a.invoices.sort((Invoice x, Invoice y) => y.date.compareTo(x.date));
+    }
   }
 
   String nextNumber() => 'INV-${counter.toString().padLeft(4, '0')}';
 
-  Future<void> saveProfile() async {
-    await _prefs.setString('profile', jsonEncode(profile.toJson()));
-  }
-
-  Future<void> saveInvoices() async {
+  Future<void> saveAll() async {
     _sort();
     await _prefs.setString(
-      'invoices',
-      jsonEncode(invoices.map((Invoice i) => i.toJson()).toList()),
+      'accounts_v2',
+      jsonEncode(<String, dynamic>{
+        'activeId': activeId,
+        'accounts': accounts.map((BusinessAccount a) => a.toJson()).toList(),
+      }),
     );
   }
 
-  Future<void> saveCounter() async {
-    await _prefs.setInt('counter', counter);
+  Future<void> saveProfile() => saveAll();
+  Future<void> saveInvoices() => saveAll();
+  Future<void> saveCounter() => saveAll();
+
+  Future<void> switchAccount(String id) async {
+    if (!accounts.any((BusinessAccount a) => a.id == id)) return;
+    activeId = id;
+    await saveAll();
+  }
+
+  Future<BusinessAccount> addAccount() async {
+    final BusinessAccount account = BusinessAccount(
+      id: 'account-${DateTime.now().microsecondsSinceEpoch}',
+      profile: BusinessProfile(),
+      invoices: <Invoice>[],
+      counter: 1,
+    );
+    accounts.add(account);
+    activeId = account.id;
+    await saveAll();
+    return account;
+  }
+
+  Future<void> deleteAccount(String id) async {
+    if (accounts.length <= 1) return;
+    accounts.removeWhere((BusinessAccount a) => a.id == id);
+    if (activeId == id) activeId = accounts.first.id;
+    await saveAll();
   }
 }
 
@@ -679,11 +784,18 @@ class _RootScreenState extends State<RootScreen> {
         onSeeAll: () => setState(() => _tab = 1),
         onProfile: () => setState(() => _tab = 3),
         onToggleFavorite: _toggleFavorite,
+        onAccountsChanged: () => setState(() {}),
       ),
       InvoicesTab(
           store: store, onOpen: _openDetail, onToggleFavorite: _toggleFavorite),
       ReportsTab(store: store),
-      ProfileTab(profile: store.profile, onSave: _saveProfile),
+      ProfileTab(
+          key: ValueKey<String>(store.activeId),
+          profile: store.profile,
+          onSave: _saveProfile,
+          store: store,
+          onAccountsChanged: () => setState(() {}),
+        ),
     ];
 
     return Scaffold(
@@ -893,6 +1005,192 @@ Widget sectionTitle(String text) {
   );
 }
 
+
+// ---------------------------------------------------------------------------
+// Business account switcher
+// ---------------------------------------------------------------------------
+
+Future<void> showAccountSwitcher(
+    BuildContext context, Store store, VoidCallback onChanged) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: kCard,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (BuildContext sheetContext) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: kBorder,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Switch business',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              ...store.accounts.map((BusinessAccount account) {
+                final bool isActive = account.id == store.activeId;
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: account.profile.logoBytes != null
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.memory(account.profile.logoBytes!,
+                              width: 40, height: 40, fit: BoxFit.contain),
+                        )
+                      : Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: kCardAlt,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: kBorder),
+                          ),
+                          child: Icon(Icons.storefront_outlined,
+                              color: kGold, size: 20),
+                        ),
+                  title: Text(account.profile.displayName,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600)),
+                  subtitle: Text(
+                      '${account.invoices.length} invoice${account.invoices.length == 1 ? '' : 's'}',
+                      style: TextStyle(color: kMuted, fontSize: 12.5)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (isActive)
+                        Icon(Icons.check_circle, color: kGold, size: 20),
+                      PopupMenuButton<String>(
+                        icon: Icon(Icons.more_vert, color: kMuted, size: 20),
+                        onSelected: (String action) async {
+                          if (action == 'rename') {
+                            final TextEditingController controller =
+                                TextEditingController(
+                                    text: account.profile.name);
+                            final String? name = await showDialog<String>(
+                              context: sheetContext,
+                              builder: (BuildContext dialogContext) =>
+                                  AlertDialog(
+                                title: const Text('Rename business'),
+                                content: TextField(
+                                  controller: controller,
+                                  autofocus: true,
+                                  decoration: fieldDecoration('Business name'),
+                                ),
+                                actions: <Widget>[
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(
+                                        dialogContext, controller.text.trim()),
+                                    child: const Text('Save'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (name != null && name.isNotEmpty) {
+                              account.profile.name = name;
+                              await store.saveAll();
+                              onChanged();
+                              if (sheetContext.mounted) {
+                                Navigator.pop(sheetContext);
+                              }
+                            }
+                          } else if (action == 'delete') {
+                            final bool? confirmed = await showDialog<bool>(
+                              context: sheetContext,
+                              builder: (BuildContext dialogContext) =>
+                                  AlertDialog(
+                                title: const Text('Delete business?'),
+                                content: Text(
+                                    '"${account.profile.displayName}" and its ${account.invoices.length} invoices will be deleted. This cannot be undone.'),
+                                actions: <Widget>[
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext, true),
+                                    child: const Text('Delete',
+                                        style:
+                                            TextStyle(color: Colors.redAccent)),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed ?? false) {
+                              await store.deleteAccount(account.id);
+                              onChanged();
+                              if (sheetContext.mounted) {
+                                Navigator.pop(sheetContext);
+                              }
+                            }
+                          }
+                        },
+                        itemBuilder: (BuildContext context) =>
+                            <PopupMenuEntry<String>>[
+                          const PopupMenuItem<String>(
+                              value: 'rename', child: Text('Rename')),
+                          if (store.accounts.length > 1)
+                            const PopupMenuItem<String>(
+                                value: 'delete', child: Text('Delete')),
+                        ],
+                      ),
+                    ],
+                  ),
+                  onTap: () async {
+                    await store.switchAccount(account.id);
+                    onChanged();
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  },
+                );
+              }),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await store.addAccount();
+                    onChanged();
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kText,
+                    side: BorderSide(color: kBorder),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999)),
+                  ),
+                  icon: const Icon(Icons.add, size: 20),
+                  label: const Text('Add business',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Home tab
 // ---------------------------------------------------------------------------
@@ -906,6 +1204,7 @@ class HomeTab extends StatelessWidget {
     required this.onSeeAll,
     required this.onProfile,
     required this.onToggleFavorite,
+    required this.onAccountsChanged,
   });
 
   final Store store;
@@ -913,6 +1212,7 @@ class HomeTab extends StatelessWidget {
   final void Function(Invoice) onOpen;
   final VoidCallback onSeeAll;
   final VoidCallback onProfile;
+  final VoidCallback onAccountsChanged;
   final Future<void> Function(Invoice) onToggleFavorite;
 
   @override
@@ -965,11 +1265,22 @@ class HomeTab extends StatelessWidget {
                   Text('Invoxa',
                       style: TextStyle(
                           fontSize: 20, fontWeight: FontWeight.w700)),
-                  Text(
-                      store.profile.name.trim().isEmpty
-                          ? 'Invoices. Receipts. Paid.'
-                          : store.profile.name.trim(),
-                      style: TextStyle(color: kMuted, fontSize: 13)),
+                  GestureDetector(
+                    onTap: () =>
+                        showAccountSwitcher(context, store, onAccountsChanged),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                            store.profile.name.trim().isEmpty
+                                ? 'Invoices. Receipts. Paid.'
+                                : store.profile.name.trim(),
+                            style: TextStyle(color: kMuted, fontSize: 13)),
+                        Icon(Icons.keyboard_arrow_down,
+                            color: kMuted, size: 16),
+                      ],
+                    ),
+                  ),
                 ],
               ),
               const Spacer(),
@@ -1353,10 +1664,18 @@ class ReportsTab extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class ProfileTab extends StatefulWidget {
-  const ProfileTab({super.key, required this.profile, required this.onSave});
+  const ProfileTab({
+    super.key,
+    required this.profile,
+    required this.onSave,
+    required this.store,
+    required this.onAccountsChanged,
+  });
 
   final BusinessProfile profile;
   final Future<void> Function(BusinessProfile) onSave;
+  final Store store;
+  final VoidCallback onAccountsChanged;
 
   @override
   State<ProfileTab> createState() => _ProfileTabState();
@@ -1664,6 +1983,23 @@ class _ProfileTabState extends State<ProfileTab> {
           Text(
             'These details appear on every invoice you send.',
             style: TextStyle(color: kMuted),
+          ),
+          const SizedBox(height: 24),
+          sectionTitle('Businesses'),
+          Container(
+            decoration: premiumCard(radius: 16),
+            child: ListTile(
+              onTap: () => showAccountSwitcher(
+                  context, widget.store, widget.onAccountsChanged),
+              leading: Icon(Icons.swap_horiz, color: kGold),
+              title: Text(widget.store.profile.displayName,
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                  '${widget.store.accounts.length} business${widget.store.accounts.length == 1 ? '' : 'es'} • Tap to switch or add',
+                  style: TextStyle(color: kMuted, fontSize: 12.5)),
+              trailing: Icon(Icons.chevron_right, color: kMuted),
+            ),
           ),
           const SizedBox(height: 24),
           sectionTitle('Appearance'),
