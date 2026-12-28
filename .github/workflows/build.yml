@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -63,3 +63,15 @@ jobs:
           path: |
             Invoxa.apk
             build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish release automatically
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(python3 -c "import json;print(json.load(open('version.json'))['latest_version'])")
+          NOTES=$(python3 -c "import json;print(json.load(open('version.json')).get('notes',''))")
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" Invoxa.apk --clobber
+          else
+            gh release create "v$VERSION" Invoxa.apk --title "Invoxa v$VERSION" --notes "$NOTES"
+          fi
