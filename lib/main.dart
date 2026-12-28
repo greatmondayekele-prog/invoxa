@@ -65,7 +65,7 @@ Future<void> saveAppearance() async {
 }
 
 /// Current app version. Bump together with pubspec.yaml and version.json.
-const String currentVersion = '1.0.3';
+const String currentVersion = '1.0.4';
 
 String _grouped(double value) {
   final bool negative = value < 0;
@@ -246,6 +246,7 @@ class Invoice {
     required this.vatPct,
     required this.notes,
     required this.paid,
+    this.isFavorite = false,
   });
 
   String id;
@@ -259,6 +260,7 @@ class Invoice {
   double vatPct;
   String notes;
   bool paid;
+  bool isFavorite;
 
   double get subtotal =>
       items.fold<double>(0, (double sum, InvoiceItem i) => sum + i.total);
@@ -278,6 +280,7 @@ class Invoice {
         'vatPct': vatPct,
         'notes': notes,
         'paid': paid,
+        'isFavorite': isFavorite,
       };
 
   factory Invoice.fromJson(Map<String, dynamic> json) => Invoice(
@@ -298,6 +301,7 @@ class Invoice {
         vatPct: ((json['vatPct'] ?? 0) as num).toDouble(),
         notes: (json['notes'] ?? '') as String,
         paid: (json['paid'] ?? false) as bool,
+        isFavorite: (json['isFavorite'] ?? false) as bool,
       );
 }
 
@@ -564,6 +568,12 @@ class _RootScreenState extends State<RootScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _toggleFavorite(Invoice invoice) async {
+    invoice.isFavorite = !invoice.isFavorite;
+    await _store!.saveInvoices();
+    if (mounted) setState(() {});
+  }
+
   Future<void> _saveProfile(BusinessProfile profile) async {
     _store!.profile = profile;
     await _store!.saveProfile();
@@ -590,6 +600,7 @@ class _RootScreenState extends State<RootScreen> {
           onSave: _saveInvoice,
           onDelete: _deleteInvoice,
           onTogglePaid: _togglePaid,
+          onToggleFavorite: _toggleFavorite,
         ),
       ),
     );
@@ -612,8 +623,10 @@ class _RootScreenState extends State<RootScreen> {
         onOpen: _openDetail,
         onSeeAll: () => setState(() => _tab = 1),
         onProfile: () => setState(() => _tab = 3),
+        onToggleFavorite: _toggleFavorite,
       ),
-      InvoicesTab(store: store, onOpen: _openDetail),
+      InvoicesTab(
+          store: store, onOpen: _openDetail, onToggleFavorite: _toggleFavorite),
       ReportsTab(store: store),
       ProfileTab(profile: store.profile, onSave: _saveProfile),
     ];
@@ -688,7 +701,8 @@ Widget statusChip(bool paid) {
   );
 }
 
-Widget invoiceTile(Invoice invoice, VoidCallback onTap) {
+Widget invoiceTile(Invoice invoice, VoidCallback onTap,
+    {required VoidCallback onFavorite}) {
   final String initial = invoice.customer.trim().isEmpty
       ? '?'
       : invoice.customer.trim()[0].toUpperCase();
@@ -702,7 +716,7 @@ Widget invoiceTile(Invoice invoice, VoidCallback onTap) {
     child: ListTile(
       onTap: onTap,
       contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          const EdgeInsets.only(left: 16, right: 4, top: 8, bottom: 8),
       leading: CircleAvatar(
         radius: 24,
         backgroundColor: kGold,
@@ -725,16 +739,32 @@ Widget invoiceTile(Invoice invoice, VoidCallback onTap) {
         '${invoice.number}  •  ${fmtDate(invoice.date)}',
         style: TextStyle(color: kMuted),
       ),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text(
-            money(invoice.total),
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Text(
+                money(invoice.total),
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+              const SizedBox(height: 4),
+              statusChip(invoice.paid),
+            ],
           ),
-          const SizedBox(height: 4),
-          statusChip(invoice.paid),
+          IconButton(
+            onPressed: onFavorite,
+            tooltip: invoice.isFavorite
+                ? 'Remove from favorites'
+                : 'Add to favorites',
+            icon: Icon(
+              invoice.isFavorite ? Icons.star : Icons.star_border,
+              color: invoice.isFavorite ? kGold : kMuted,
+            ),
+          ),
         ],
       ),
     ),
@@ -823,6 +853,7 @@ class HomeTab extends StatelessWidget {
     required this.onOpen,
     required this.onSeeAll,
     required this.onProfile,
+    required this.onToggleFavorite,
   });
 
   final Store store;
@@ -830,6 +861,7 @@ class HomeTab extends StatelessWidget {
   final void Function(Invoice) onOpen;
   final VoidCallback onSeeAll;
   final VoidCallback onProfile;
+  final Future<void> Function(Invoice) onToggleFavorite;
 
   @override
   Widget build(BuildContext context) {
@@ -990,7 +1022,8 @@ class HomeTab extends StatelessWidget {
               ),
             )
           else
-            ...recent.map((Invoice i) => invoiceTile(i, () => onOpen(i))),
+            ...recent.map((Invoice i) => invoiceTile(i, () => onOpen(i),
+                onFavorite: () => onToggleFavorite(i))),
         ],
       ),
     );
@@ -1002,10 +1035,16 @@ class HomeTab extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class InvoicesTab extends StatefulWidget {
-  const InvoicesTab({super.key, required this.store, required this.onOpen});
+  const InvoicesTab({
+    super.key,
+    required this.store,
+    required this.onOpen,
+    required this.onToggleFavorite,
+  });
 
   final Store store;
   final void Function(Invoice) onOpen;
+  final Future<void> Function(Invoice) onToggleFavorite;
 
   @override
   State<InvoicesTab> createState() => _InvoicesTabState();
@@ -1020,7 +1059,8 @@ class _InvoicesTabState extends State<InvoicesTab> {
     final List<Invoice> filtered = widget.store.invoices.where((Invoice i) {
       final bool matchesFilter = _filter == 'All' ||
           (_filter == 'Paid' && i.paid) ||
-          (_filter == 'Unpaid' && !i.paid);
+          (_filter == 'Unpaid' && !i.paid) ||
+          (_filter == 'Favorites' && i.isFavorite);
       final String q = _query.trim().toLowerCase();
       final bool matchesQuery = q.isEmpty ||
           i.customer.toLowerCase().contains(q) ||
@@ -1041,8 +1081,11 @@ class _InvoicesTabState extends State<InvoicesTab> {
                 .copyWith(prefixIcon: Icon(Icons.search, color: kMuted)),
           ),
           const SizedBox(height: 14),
-          Row(
-            children: <String>['All', 'Paid', 'Unpaid'].map((String f) {
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children:
+                  <String>['All', 'Paid', 'Unpaid', 'Favorites'].map((String f) {
               final bool selected = _filter == f;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
@@ -1060,21 +1103,30 @@ class _InvoicesTabState extends State<InvoicesTab> {
                   side: BorderSide(color: kBorder),
                 ),
               );
-            }).toList(),
+              }).toList(),
+            ),
           ),
           const SizedBox(height: 18),
           if (filtered.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 40),
               child: Text(
-                'Nothing here yet.',
+                _filter == 'Favorites'
+                    ? 'No favorite invoices yet.\nTap the star on an invoice to add it here.'
+                    : 'Nothing here yet.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: kMuted, fontSize: 15),
               ),
             )
           else
-            ...filtered.map(
-                (Invoice i) => invoiceTile(i, () => widget.onOpen(i))),
+            ...filtered.map((Invoice i) => invoiceTile(
+                  i,
+                  () => widget.onOpen(i),
+                  onFavorite: () async {
+                    await widget.onToggleFavorite(i);
+                    if (mounted) setState(() {});
+                  },
+                )),
         ],
       ),
     );
@@ -1816,6 +1868,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       vatPct: _vatPct,
       notes: _notes.text.trim(),
       paid: _paid,
+      isFavorite: existing?.isFavorite ?? false,
     );
     await widget.onSave(invoice);
     if (mounted) Navigator.of(context).pop();
@@ -2127,6 +2180,7 @@ class InvoiceDetailScreen extends StatefulWidget {
     required this.onSave,
     required this.onDelete,
     required this.onTogglePaid,
+    required this.onToggleFavorite,
   });
 
   final Invoice invoice;
@@ -2134,6 +2188,7 @@ class InvoiceDetailScreen extends StatefulWidget {
   final Future<void> Function(Invoice) onSave;
   final Future<void> Function(Invoice) onDelete;
   final Future<void> Function(Invoice) onTogglePaid;
+  final Future<void> Function(Invoice) onToggleFavorite;
 
   @override
   State<InvoiceDetailScreen> createState() => _InvoiceDetailScreenState();
@@ -2514,6 +2569,18 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         title: Text(inv.number,
             style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: <Widget>[
+          IconButton(
+            onPressed: () async {
+              await widget.onToggleFavorite(inv);
+              if (mounted) setState(() {});
+            },
+            tooltip:
+                inv.isFavorite ? 'Remove from favorites' : 'Add to favorites',
+            icon: Icon(
+              inv.isFavorite ? Icons.star : Icons.star_border,
+              color: inv.isFavorite ? kGold : kMuted,
+            ),
+          ),
           IconButton(
             onPressed: _edit,
             icon: const Icon(Icons.edit_outlined),
