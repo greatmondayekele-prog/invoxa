@@ -14,7 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 // ---------------------------------------------------------------------------
 // Invoxa by GEM — invoice app for small businesses.
-// Premium glossy black + metallic gold design (shiny, realistic).
+// Clean, restrained black + gold design, copied from the mockup.
 // ---------------------------------------------------------------------------
 
 // Appearance (Profile -> Appearance). Glossy accent treatments.
@@ -43,16 +43,16 @@ final ValueNotifier<int> themeVersion = ValueNotifier<int>(0);
 
 Color get kAccent => kAccents[kAccentIndex].color;
 Color get kBg =>
-    kLightMode ? const Color(0xFFF3EFE6) : const Color(0xFF080809);
-Color get kCard => kLightMode ? Colors.white : const Color(0xFF17171B);
+    kLightMode ? const Color(0xFFF7F7F8) : const Color(0xFF0A0A0B);
+Color get kCard => kLightMode ? Colors.white : const Color(0xFF161618);
 Color get kCardAlt =>
-    kLightMode ? const Color(0xFFEDE8DC) : const Color(0xFF222228);
+    kLightMode ? const Color(0xFFEEEEF0) : const Color(0xFF1E1E21);
 Color get kGold => kAccent;
 const Color kGreen = Color(0xFF2ECC71);
 Color get kMuted =>
-    kLightMode ? const Color(0xFF666666) : const Color(0xFF9A9A9A);
+    kLightMode ? const Color(0xFF6B6B70) : const Color(0xFF8E8E93);
 Color get kBorder =>
-    kLightMode ? const Color(0xFFE2DCCB) : const Color(0xFF2C2C33);
+    kLightMode ? const Color(0xFFE4E4E7) : const Color(0xFF26262A);
 Color get kText => kLightMode ? const Color(0xFF161616) : Colors.white;
 Color onColor(Color c) =>
     c.computeLuminance() > 0.35 ? Colors.black : Colors.white;
@@ -66,44 +66,17 @@ Color shade(Color c, double amount) {
 }
 
 /// Metallic, glossy gradient for an accent color (bright sheen top-left).
-LinearGradient glossy(Color c) => LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: <Color>[shade(c, 0.16), c, shade(c, -0.10)],
-      stops: const <double>[0.0, 0.45, 1.0],
-    );
+LinearGradient glossy(Color c) => LinearGradient(colors: <Color>[c, c]);
 
 /// Subtle layered card surface with depth (dark glass / warm white).
-LinearGradient cardGradient() => LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: kLightMode
-          ? const <Color>[Colors.white, Color(0xFFFBF7EC)]
-          : const <Color>[Color(0xFF1E1E24), Color(0xFF121216)],
-    );
+LinearGradient cardGradient() => LinearGradient(colors: <Color>[kCard, kCard]);
 
-List<BoxShadow> premiumShadow([Color? glow]) => <BoxShadow>[
-      BoxShadow(
-        color: Colors.black.withValues(alpha: kLightMode ? 0.10 : 0.45),
-        blurRadius: 18,
-        offset: const Offset(0, 8),
-      ),
-      if (glow != null)
-        BoxShadow(
-          color: glow.withValues(alpha: 0.28),
-          blurRadius: 22,
-          offset: const Offset(0, 6),
-        ),
-    ];
+List<BoxShadow> premiumShadow([Color? glow]) => const <BoxShadow>[];
 
-BoxDecoration premiumCard({double radius = 20, Color? glow}) => BoxDecoration(
-      gradient: cardGradient(),
+BoxDecoration premiumCard({double radius = 16, Color? glow}) => BoxDecoration(
+      color: kCard,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(
-          color: kLightMode
-              ? const Color(0xFFE7DFC9)
-              : Colors.white.withValues(alpha: 0.07)),
-      boxShadow: premiumShadow(glow),
+      border: Border.all(color: kBorder),
     );
 
 Future<void> saveAppearance() async {
@@ -113,7 +86,7 @@ Future<void> saveAppearance() async {
 }
 
 /// Current app version. Bump together with pubspec.yaml and version.json.
-const String currentVersion = '1.0.7';
+const String currentVersion = '1.0.8';
 
 String _grouped(double value) {
   final bool negative = value < 0;
@@ -557,21 +530,19 @@ class InvoxaApp extends StatelessWidget {
             useMaterial3: true,
             elevatedButtonTheme: ElevatedButtonThemeData(
               style: ElevatedButton.styleFrom(
-                elevation: 6,
-                shadowColor: kGold.withValues(alpha: 0.45),
+                elevation: 0,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
                 textStyle: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
             floatingActionButtonTheme: FloatingActionButtonThemeData(
-              elevation: 10,
+              elevation: 0,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30)),
+                  borderRadius: BorderRadius.circular(999)),
             ),
             navigationBarTheme: NavigationBarThemeData(
-              elevation: 12,
-              shadowColor: Colors.black.withValues(alpha: 0.5),
+              elevation: 0,
               labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>(
                 (Set<WidgetState> states) => TextStyle(
                   fontSize: 12,
@@ -718,13 +689,13 @@ class _RootScreenState extends State<RootScreen> {
     return Scaffold(
       backgroundColor: kBg,
       body: IndexedStack(index: _tab, children: tabs),
-      floatingActionButton: (_tab == 0 || _tab == 1)
+      floatingActionButton: (_tab == 1)
           ? FloatingActionButton.extended(
               backgroundColor: kGold,
               foregroundColor: kOnAccent,
-              elevation: 10,
+              elevation: 0,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30)),
+                  borderRadius: BorderRadius.circular(999)),
               onPressed: () => _openEditor(),
               icon: const Icon(Icons.add),
               label: const Text('New Invoice',
@@ -733,7 +704,7 @@ class _RootScreenState extends State<RootScreen> {
           : null,
       bottomNavigationBar: NavigationBar(
         backgroundColor: kCard,
-        indicatorColor: kGold.withValues(alpha: 0.18),
+        indicatorColor: Colors.transparent,
         selectedIndex: _tab,
         onDestinationSelected: (int i) => setState(() => _tab = i),
         destinations: <NavigationDestination>[
@@ -768,103 +739,78 @@ class _RootScreenState extends State<RootScreen> {
 // ---------------------------------------------------------------------------
 
 Widget statusChip(bool paid) {
-  final Color color = paid ? kGreen : kGold;
+  final Color color = paid ? kGold : kMuted;
   return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: <Color>[
-          color.withValues(alpha: 0.28),
-          color.withValues(alpha: 0.12),
-        ],
-      ),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: color.withValues(alpha: 0.75)),
-      boxShadow: <BoxShadow>[
-        BoxShadow(
-            color: color.withValues(alpha: 0.22),
-            blurRadius: 8,
-            offset: const Offset(0, 2)),
-      ],
+      color: color.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: color.withValues(alpha: 0.45)),
     ),
     child: Text(
-      paid ? 'PAID' : 'UNPAID',
-      style: TextStyle(
-        color: color,
-        fontSize: 11,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 0.5,
-      ),
+      paid ? 'Paid' : 'Due',
+      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
     ),
   );
 }
 
 Widget invoiceTile(Invoice invoice, VoidCallback onTap,
     {required VoidCallback onFavorite}) {
-  final String initial = invoice.customer.trim().isEmpty
-      ? '?'
-      : invoice.customer.trim()[0].toUpperCase();
-  return Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    decoration: premiumCard(radius: 18),
-    child: ListTile(
-      onTap: onTap,
-      contentPadding:
-          const EdgeInsets.only(left: 16, right: 4, top: 8, bottom: 8),
-      leading: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          gradient: glossy(kGold),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: premiumShadow(kGold),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          initial,
-          style: TextStyle(
-            color: kOnAccent,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
-        ),
+  return InkWell(
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: kBorder)),
       ),
-      title: Text(
-        invoice.customer,
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Text(
-        '${invoice.number}  •  ${fmtDate(invoice.date)}',
-        style: TextStyle(color: kMuted),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
         children: <Widget>[
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: kCardAlt,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: kBorder),
+            ),
+            child: Icon(Icons.receipt_long_outlined, color: kGold, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(invoice.customer,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 15),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text('${invoice.number}  •  ${fmtDate(invoice.date)}',
+                    style: TextStyle(color: kMuted, fontSize: 12.5)),
+              ],
+            ),
+          ),
           Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
-              Text(
-                money(invoice.total),
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
+              Text(money(invoice.total),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 15)),
               const SizedBox(height: 4),
               statusChip(invoice.paid),
             ],
           ),
           IconButton(
             onPressed: onFavorite,
+            visualDensity: VisualDensity.compact,
             tooltip: invoice.isFavorite
                 ? 'Remove from favorites'
                 : 'Add to favorites',
             icon: Icon(
               invoice.isFavorite ? Icons.star : Icons.star_border,
               color: invoice.isFavorite ? kGold : kMuted,
+              size: 19,
             ),
           ),
         ],
@@ -878,39 +824,35 @@ Widget statCard(String label, String value, Color accent,
     String? subtitle,
     bool filled = false}) {
   final Color fg = filled ? onColor(accent) : kText;
-  final Color sub = filled ? onColor(accent).withValues(alpha: 0.75) : kMuted;
+  final Color sub = filled ? onColor(accent).withValues(alpha: 0.72) : kMuted;
   return Container(
-    padding: const EdgeInsets.all(18),
-    decoration: filled
-        ? BoxDecoration(
-            gradient: glossy(accent),
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: premiumShadow(accent),
-          )
-        : premiumCard(radius: 22),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: filled ? accent : kCard,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: filled ? accent : kBorder),
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Icon(icon, color: filled ? fg : accent, size: 26),
-        const SizedBox(height: 12),
+        Icon(icon, color: filled ? fg : accent, size: 22),
+        const SizedBox(height: 14),
         Text(label,
             style: TextStyle(
-                color: filled ? fg : kMuted,
+                color: filled ? fg : kText,
                 fontSize: 14,
-                fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4),
+                fontWeight: FontWeight.w500)),
+        const SizedBox(height: 3),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            style: TextStyle(
-                color: fg, fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 0.2),
-          ),
+          child: Text(value,
+              style: TextStyle(
+                  color: fg, fontSize: 22, fontWeight: FontWeight.w700)),
         ),
         if (subtitle != null) ...<Widget>[
-          const SizedBox(height: 4),
-          Text(subtitle, style: TextStyle(color: sub, fontSize: 12)),
+          const SizedBox(height: 3),
+          Text(subtitle, style: TextStyle(color: sub, fontSize: 12.5)),
         ],
       ],
     ),
@@ -926,11 +868,11 @@ InputDecoration fieldDecoration(String label, {String? hint}) {
     filled: true,
     fillColor: kCard,
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(color: kBorder),
     ),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(color: kBorder),
     ),
     focusedBorder: OutlineInputBorder(
@@ -946,7 +888,7 @@ Widget sectionTitle(String text) {
     child: Text(
       text,
       style: const TextStyle(
-          fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 0.2),
+          fontSize: 16, fontWeight: FontWeight.w600),
     ),
   );
 }
@@ -985,32 +927,32 @@ class HomeTab extends StatelessWidget {
 
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: <Widget>[
           Row(
             children: <Widget>[
               if (store.profile.logoBytes != null)
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   child: Image.memory(
                     store.profile.logoBytes!,
-                    width: 48,
-                    height: 48,
+                    width: 40,
+                    height: 40,
                     fit: BoxFit.contain,
                   ),
                 )
               else
               ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 child: Image.asset(
                   'assets/icon.png',
-                  width: 48,
-                  height: 48,
+                  width: 40,
+                  height: 40,
                   errorBuilder: (BuildContext context, Object error,
                           StackTrace? stack) =>
                       Container(
-                    width: 48,
-                    height: 48,
+                    width: 40,
+                    height: 40,
                     color: kGold,
                     child: Icon(Icons.receipt_long, color: kOnAccent),
                   ),
@@ -1022,7 +964,7 @@ class HomeTab extends StatelessWidget {
                 children: <Widget>[
                   Text('Invoxa',
                       style: TextStyle(
-                          fontSize: 24, fontWeight: FontWeight.bold)),
+                          fontSize: 20, fontWeight: FontWeight.w700)),
                   Text(
                       store.profile.name.trim().isEmpty
                           ? 'Invoices. Receipts. Paid.'
@@ -1031,31 +973,22 @@ class HomeTab extends StatelessWidget {
                 ],
               ),
               const Spacer(),
-              Container(
-                decoration: premiumCard(radius: 30),
-                child: IconButton(
-                  onPressed: onProfile,
-                  icon: Icon(Icons.settings_outlined, color: kGold),
-                ),
+              IconButton(
+                onPressed: onProfile,
+                icon: Icon(Icons.notifications_outlined, color: kGold),
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 28),
           if (store.profile.name.trim().isEmpty) ...<Widget>[
             GestureDetector(
               onTap: onProfile,
               child: Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  gradient: cardGradient(),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                      color: kGold.withValues(alpha: 0.65), width: 1.5),
-                  boxShadow: premiumShadow(kGold),
-                ),
+                padding: const EdgeInsets.all(16),
+                decoration: premiumCard(radius: 16),
                 child: Row(
                   children: <Widget>[
-                    Icon(Icons.storefront_outlined, color: kGold, size: 30),
+                    Icon(Icons.storefront_outlined, color: kGold, size: 24),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -1063,8 +996,8 @@ class HomeTab extends StatelessWidget {
                         children: <Widget>[
                           const Text('Set up your business',
                               style: TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 4),
+                                  fontSize: 15, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 2),
                           Text(
                             'Add your business name, logo and bank details so your invoices look like yours.',
                             style: TextStyle(color: kMuted, fontSize: 13),
@@ -1079,66 +1012,35 @@ class HomeTab extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: kLightMode
-                    ? <Color>[shade(kGold, 0.22), kGold, shade(kGold, -0.08)]
-                    : <Color>[
-                        const Color(0xFF26221A),
-                        const Color(0xFF141416),
-                        const Color(0xFF0C0C0E),
-                      ],
-              ),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                  color: kGold.withValues(alpha: kLightMode ? 0.0 : 0.35)),
-              boxShadow: premiumShadow(kGold),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Text('TOTAL INVOICED',
-                        style: TextStyle(
-                            color: kLightMode ? kOnAccent : kMuted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.4)),
-                    const Spacer(),
-                    Icon(Icons.trending_up,
-                        color: kLightMode ? kOnAccent : kGold, size: 20),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                FittedBox(
+          Text('TOTAL INVOICED',
+              style: TextStyle(
+                  color: kMuted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.8)),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: <Widget>[
+              Flexible(
+                child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    money(totalInvoiced),
-                    style: TextStyle(
-                        color: kLightMode ? kOnAccent : kText,
-                        fontSize: 38,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.2),
-                  ),
+                  child: Text(money(totalInvoiced),
+                      style: const TextStyle(
+                          fontSize: 30, fontWeight: FontWeight.w700)),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                    '${store.invoices.length} invoice${store.invoices.length == 1 ? '' : 's'} total',
-                    style: TextStyle(
-                        color: kLightMode
-                            ? kOnAccent.withValues(alpha: 0.75)
-                            : kMuted,
-                        fontSize: 13)),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.north_east, color: kGold, size: 16),
+              const SizedBox(width: 4),
+              Text(
+                  '${store.invoices.length} invoice${store.invoices.length == 1 ? '' : 's'}',
+                  style: TextStyle(color: kMuted, fontSize: 13)),
+            ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           Row(
             children: <Widget>[
               Expanded(
@@ -1155,28 +1057,45 @@ class HomeTab extends StatelessWidget {
                           '${store.invoices.where((Invoice i) => !i.paid).length} invoices')),
             ],
           ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: onNew,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kGold,
+                foregroundColor: kOnAccent,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999)),
+                textStyle:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+              icon: const Icon(Icons.add, size: 20),
+              label: const Text('New Invoice'),
+            ),
+          ),
           const SizedBox(height: 28),
           Row(
             children: <Widget>[
-              const Text('Recent invoices',
+              const Text('Recent Invoices',
                   style:
-                      TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
               const Spacer(),
               TextButton(
                 onPressed: onSeeAll,
                 child: Text('See all',
-                    style: TextStyle(color: kGold)),
+                    style: TextStyle(color: kGold, fontSize: 14)),
               ),
             ],
           ),
-          const SizedBox(height: 8),
           if (recent.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
+              padding: const EdgeInsets.symmetric(vertical: 28),
               child: Text(
                 'No invoices yet.\nTap New Invoice to create your first one.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: kMuted, fontSize: 15),
+                style: TextStyle(color: kMuted, fontSize: 14),
               ),
             )
           else
@@ -1228,10 +1147,10 @@ class _InvoicesTabState extends State<InvoicesTab> {
 
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 96),
         children: <Widget>[
           const Text('Invoices',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 16),
           TextField(
             onChanged: (String v) => setState(() => _query = v),
@@ -1322,10 +1241,10 @@ class ReportsTab extends StatelessWidget {
 
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: <Widget>[
           const Text('Reports',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 20),
           Row(
             children: <Widget>[
@@ -1737,10 +1656,10 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: <Widget>[
           const Text('Profile',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Text(
             'These details appear on every invoice you send.',
@@ -2722,16 +2641,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         children: <Widget>[
           // Receipt card
           Container(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[Colors.white, Color(0xFFFFFBF0)],
-              ),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: kGold.withValues(alpha: 0.45)),
-              boxShadow: premiumShadow(kGold),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE4E4E7)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
