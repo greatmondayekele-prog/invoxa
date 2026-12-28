@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -15,16 +17,55 @@ import 'package:url_launcher/url_launcher.dart';
 // Flat dark + flat gold design. No gradients anywhere.
 // ---------------------------------------------------------------------------
 
-const Color kBg = Color(0xFF101010);
-const Color kCard = Color(0xFF1C1C1C);
-const Color kCardAlt = Color(0xFF242424);
-const Color kGold = Color(0xFFE8B33C);
+// Appearance (Profile -> Appearance). Flat colors only, no gradients.
+// Globals are loaded from SharedPreferences in main() before first frame,
+// and themeVersion rebuilds the app instantly when they change.
+bool kLightMode = false;
+int kAccentIndex = 0;
+
+class AccentOption {
+  const AccentOption(this.name, this.color);
+  final String name;
+  final Color color;
+}
+
+const List<AccentOption> kAccents = <AccentOption>[
+  AccentOption('Gold', Color(0xFFE8B33C)),
+  AccentOption('Emerald', Color(0xFF1FA97A)),
+  AccentOption('Royal Blue', Color(0xFF2F6BFF)),
+  AccentOption('Purple', Color(0xFF7C4DFF)),
+  AccentOption('Rose', Color(0xFFE5484D)),
+  AccentOption('Teal', Color(0xFF0E9594)),
+  AccentOption('Orange', Color(0xFFF0762B)),
+];
+
+final ValueNotifier<int> themeVersion = ValueNotifier<int>(0);
+
+Color get kAccent => kAccents[kAccentIndex].color;
+Color get kBg =>
+    kLightMode ? const Color(0xFFF6F6F4) : const Color(0xFF101010);
+Color get kCard => kLightMode ? Colors.white : const Color(0xFF1C1C1C);
+Color get kCardAlt =>
+    kLightMode ? const Color(0xFFECECEA) : const Color(0xFF242424);
+Color get kGold => kAccent;
 const Color kGreen = Color(0xFF2ECC71);
-const Color kMuted = Color(0xFF9A9A9A);
-const Color kBorder = Color(0xFF2E2E2E);
+Color get kMuted =>
+    kLightMode ? const Color(0xFF666666) : const Color(0xFF9A9A9A);
+Color get kBorder =>
+    kLightMode ? const Color(0xFFDDDDD8) : const Color(0xFF2E2E2E);
+Color get kText => kLightMode ? const Color(0xFF161616) : Colors.white;
+Color onColor(Color c) =>
+    c.computeLuminance() > 0.35 ? Colors.black : Colors.white;
+Color get kOnAccent => onColor(kAccent);
+
+Future<void> saveAppearance() async {
+  final SharedPreferences prefs = await SharedPreferences.getInstance();
+  await prefs.setBool('theme_light', kLightMode);
+  await prefs.setInt('theme_accent_index', kAccentIndex);
+}
 
 /// Current app version. Bump together with pubspec.yaml and version.json.
-const String currentVersion = '1.0.1';
+const String currentVersion = '1.0.2';
 
 String _grouped(double value) {
   final bool negative = value < 0;
@@ -116,13 +157,13 @@ Future<void> checkForUpdates(BuildContext context,
               notes.isEmpty
                   ? 'Invoxa $latest is ready.'
                   : 'Invoxa $latest is ready.\n\n$notes',
-              style: const TextStyle(color: kMuted),
+              style: TextStyle(color: kMuted),
             ),
             actions: <Widget>[
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
                 child:
-                    const Text('Later', style: TextStyle(color: kMuted)),
+                    Text('Later', style: TextStyle(color: kMuted)),
               ),
               ElevatedButton(
                 onPressed: () async {
@@ -138,7 +179,7 @@ Future<void> checkForUpdates(BuildContext context,
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: kGold,
-                  foregroundColor: Colors.black,
+                  foregroundColor: kOnAccent,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
@@ -269,6 +310,7 @@ class BusinessProfile {
     this.bankName = '',
     this.accountNumber = '',
     this.accountName = '',
+    this.logoBase64 = '',
   });
 
   String name;
@@ -278,6 +320,16 @@ class BusinessProfile {
   String bankName;
   String accountNumber;
   String accountName;
+  String logoBase64;
+
+  Uint8List? get logoBytes {
+    if (logoBase64.isEmpty) return null;
+    try {
+      return base64Decode(logoBase64);
+    } catch (_) {
+      return null;
+    }
+  }
 
   bool get hasBank =>
       bankName.trim().isNotEmpty || accountNumber.trim().isNotEmpty;
@@ -302,6 +354,7 @@ class BusinessProfile {
         'bankName': bankName,
         'accountNumber': accountNumber,
         'accountName': accountName,
+        'logoBase64': logoBase64,
       };
 
   factory BusinessProfile.fromJson(Map<String, dynamic> json) =>
@@ -313,6 +366,7 @@ class BusinessProfile {
         bankName: (json['bankName'] ?? '') as String,
         accountNumber: (json['accountNumber'] ?? '') as String,
         accountName: (json['accountName'] ?? '') as String,
+        logoBase64: (json['logoBase64'] ?? '') as String,
       );
 }
 
@@ -404,8 +458,16 @@ class Store {
 // App root
 // ---------------------------------------------------------------------------
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    kLightMode = prefs.getBool('theme_light') ?? false;
+    final int idx = prefs.getInt('theme_accent_index') ?? 0;
+    if (idx >= 0 && idx < kAccents.length) kAccentIndex = idx;
+  } catch (_) {
+    // Defaults: dark + gold.
+  }
   runApp(const InvoxaApp());
 }
 
@@ -414,21 +476,34 @@ class InvoxaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Invoxa',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: kBg,
-        colorScheme: const ColorScheme.dark(
-          primary: kGold,
-          onPrimary: Colors.black,
-          surface: kCard,
-          onSurface: Colors.white,
-        ),
-        useMaterial3: true,
-      ),
-      home: const RootScreen(),
+    return ValueListenableBuilder<int>(
+      valueListenable: themeVersion,
+      builder: (BuildContext context, int version, Widget? child) {
+        final ColorScheme scheme = kLightMode
+            ? ColorScheme.light(
+                primary: kGold,
+                onPrimary: kOnAccent,
+                surface: kCard,
+                onSurface: kText,
+              )
+            : ColorScheme.dark(
+                primary: kGold,
+                onPrimary: kOnAccent,
+                surface: kCard,
+                onSurface: kText,
+              );
+        return MaterialApp(
+          title: 'Invoxa',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            brightness: kLightMode ? Brightness.light : Brightness.dark,
+            scaffoldBackgroundColor: kBg,
+            colorScheme: scheme,
+            useMaterial3: true,
+          ),
+          home: const RootScreen(),
+        );
+      },
     );
   }
 }
@@ -521,7 +596,7 @@ class _RootScreenState extends State<RootScreen> {
   Widget build(BuildContext context) {
     final Store? store = _store;
     if (store == null) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: kBg,
         body: Center(child: CircularProgressIndicator(color: kGold)),
       );
@@ -546,7 +621,7 @@ class _RootScreenState extends State<RootScreen> {
       floatingActionButton: (_tab == 0 || _tab == 1)
           ? FloatingActionButton.extended(
               backgroundColor: kGold,
-              foregroundColor: Colors.black,
+              foregroundColor: kOnAccent,
               onPressed: () => _openEditor(),
               icon: const Icon(Icons.add),
               label: const Text('New Invoice',
@@ -558,25 +633,25 @@ class _RootScreenState extends State<RootScreen> {
         indicatorColor: kGold,
         selectedIndex: _tab,
         onDestinationSelected: (int i) => setState(() => _tab = i),
-        destinations: const <NavigationDestination>[
+        destinations: <NavigationDestination>[
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home, color: Colors.black),
+            selectedIcon: Icon(Icons.home, color: kOnAccent),
             label: 'Home',
           ),
           NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long, color: Colors.black),
+            selectedIcon: Icon(Icons.receipt_long, color: kOnAccent),
             label: 'Invoices',
           ),
           NavigationDestination(
             icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart, color: Colors.black),
+            selectedIcon: Icon(Icons.bar_chart, color: kOnAccent),
             label: 'Reports',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: Colors.black),
+            selectedIcon: Icon(Icons.person, color: kOnAccent),
             label: 'Profile',
           ),
         ],
@@ -630,8 +705,8 @@ Widget invoiceTile(Invoice invoice, VoidCallback onTap) {
         backgroundColor: kGold,
         child: Text(
           initial,
-          style: const TextStyle(
-            color: Colors.black,
+          style: TextStyle(
+            color: kOnAccent,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),
@@ -645,7 +720,7 @@ Widget invoiceTile(Invoice invoice, VoidCallback onTap) {
       ),
       subtitle: Text(
         '${invoice.number}  •  ${fmtDate(invoice.date)}',
-        style: const TextStyle(color: kMuted),
+        style: TextStyle(color: kMuted),
       ),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -683,7 +758,7 @@ Widget statCard(String label, String value, Color accent) {
                   BoxDecoration(color: accent, shape: BoxShape.circle),
             ),
             const SizedBox(width: 8),
-            Text(label, style: const TextStyle(color: kMuted, fontSize: 13)),
+            Text(label, style: TextStyle(color: kMuted, fontSize: 13)),
           ],
         ),
         const SizedBox(height: 8),
@@ -704,21 +779,21 @@ InputDecoration fieldDecoration(String label, {String? hint}) {
   return InputDecoration(
     labelText: label,
     hintText: hint,
-    labelStyle: const TextStyle(color: kMuted),
-    hintStyle: const TextStyle(color: kMuted),
+    labelStyle: TextStyle(color: kMuted),
+    hintStyle: TextStyle(color: kMuted),
     filled: true,
     fillColor: kCard,
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: kBorder),
+      borderSide: BorderSide(color: kBorder),
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: kBorder),
+      borderSide: BorderSide(color: kBorder),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: kGold, width: 1.5),
+      borderSide: BorderSide(color: kGold, width: 1.5),
     ),
   );
 }
@@ -769,6 +844,17 @@ class HomeTab extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
+              if (store.profile.logoBytes != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    store.profile.logoBytes!,
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.contain,
+                  ),
+                )
+              else
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Image.asset(
@@ -781,13 +867,12 @@ class HomeTab extends StatelessWidget {
                     width: 48,
                     height: 48,
                     color: kGold,
-                    child: const Icon(Icons.receipt_long,
-                        color: Colors.black),
+                    child: Icon(Icons.receipt_long, color: kOnAccent),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text('Invoxa',
@@ -802,7 +887,7 @@ class HomeTab extends StatelessWidget {
               IconButton(
                 onPressed: onProfile,
                 icon: const Icon(Icons.settings_outlined),
-                color: Colors.white,
+                color: kText,
               ),
             ],
           ),
@@ -817,7 +902,7 @@ class HomeTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Text('Total invoiced',
+                Text('Total invoiced',
                     style: TextStyle(color: kMuted, fontSize: 13)),
                 const SizedBox(height: 6),
                 FittedBox(
@@ -850,7 +935,7 @@ class HomeTab extends StatelessWidget {
               const Spacer(),
               TextButton(
                 onPressed: onSeeAll,
-                child: const Text('See all',
+                child: Text('See all',
                     style: TextStyle(color: kGold)),
               ),
             ],
@@ -914,7 +999,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
           TextField(
             onChanged: (String v) => setState(() => _query = v),
             decoration: fieldDecoration('Search customer or number')
-                .copyWith(prefixIcon: const Icon(Icons.search, color: kMuted)),
+                .copyWith(prefixIcon: Icon(Icons.search, color: kMuted)),
           ),
           const SizedBox(height: 14),
           Row(
@@ -927,12 +1012,13 @@ class _InvoicesTabState extends State<InvoicesTab> {
                   selected: selected,
                   onSelected: (_) => setState(() => _filter = f),
                   selectedColor: kGold,
+                  checkmarkColor: kOnAccent,
                   backgroundColor: kCard,
                   labelStyle: TextStyle(
-                    color: selected ? Colors.black : Colors.white,
+                    color: selected ? kOnAccent : kText,
                     fontWeight: FontWeight.bold,
                   ),
-                  side: const BorderSide(color: kBorder),
+                  side: BorderSide(color: kBorder),
                 ),
               );
             }).toList(),
@@ -1017,7 +1103,7 @@ class ReportsTab extends StatelessWidget {
                 _reportRow('Unpaid invoices', '${unpaid.length}'),
                 _reportRow('Total invoiced', money(grand)),
                 const SizedBox(height: 16),
-                const Text('Collected',
+                Text('Collected',
                     style: TextStyle(color: kMuted, fontSize: 13)),
                 const SizedBox(height: 6),
                 ClipRRect(
@@ -1034,7 +1120,7 @@ class ReportsTab extends StatelessWidget {
                   grand == 0
                       ? 'No invoices yet'
                       : '${(paidTotal / grand * 100).toStringAsFixed(0)}% of invoiced money collected',
-                  style: const TextStyle(color: kMuted),
+                  style: TextStyle(color: kMuted),
                 ),
               ],
             ),
@@ -1042,7 +1128,7 @@ class ReportsTab extends StatelessWidget {
           const SizedBox(height: 24),
           sectionTitle('Top customers'),
           if (top.isEmpty)
-            const Text('No customers yet.',
+            Text('No customers yet.',
                 style: TextStyle(color: kMuted))
           else
             ...top.take(5).map((MapEntry<String, double> e) => Container(
@@ -1061,8 +1147,8 @@ class ReportsTab extends StatelessWidget {
                           e.key.trim().isEmpty
                               ? '?'
                               : e.key.trim()[0].toUpperCase(),
-                          style: const TextStyle(
-                              color: Colors.black,
+                          style: TextStyle(
+                              color: kOnAccent,
                               fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -1090,7 +1176,7 @@ class ReportsTab extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: <Widget>[
-          Text(label, style: const TextStyle(color: kMuted)),
+          Text(label, style: TextStyle(color: kMuted)),
           const Spacer(),
           Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
         ],
@@ -1121,6 +1207,7 @@ class _ProfileTabState extends State<ProfileTab> {
   late final TextEditingController _bankName;
   late final TextEditingController _accountNumber;
   late final TextEditingController _accountName;
+  String _logoBase64 = '';
 
   @override
   void initState() {
@@ -1133,6 +1220,7 @@ class _ProfileTabState extends State<ProfileTab> {
     _bankName = TextEditingController(text: p.bankName);
     _accountNumber = TextEditingController(text: p.accountNumber);
     _accountName = TextEditingController(text: p.accountName);
+    _logoBase64 = p.logoBase64;
   }
 
   @override
@@ -1147,7 +1235,7 @@ class _ProfileTabState extends State<ProfileTab> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  Future<void> _save({String message = 'Business profile saved'}) async {
     await widget.onSave(BusinessProfile(
       name: _name.text.trim().isEmpty
           ? 'My Business'
@@ -1158,12 +1246,231 @@ class _ProfileTabState extends State<ProfileTab> {
       bankName: _bankName.text.trim(),
       accountNumber: _accountNumber.text.trim(),
       accountName: _accountName.text.trim(),
+      logoBase64: _logoBase64,
     ));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Business profile saved')),
+        SnackBar(content: Text(message)),
       );
     }
+  }
+
+
+  Future<void> _pickLogo() async {
+    try {
+      final XFile? picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final Uint8List bytes = await picked.readAsBytes();
+      if (bytes.isEmpty) throw Exception('empty image');
+      setState(() => _logoBase64 = base64Encode(bytes));
+      await _save(message: 'Logo saved — it now shows on your invoices');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text("Couldn't add that logo. Try another image.")),
+        );
+      }
+    }
+  }
+
+  Future<void> _removeLogo() async {
+    setState(() => _logoBase64 = '');
+    await _save(message: 'Logo removed');
+  }
+
+  void _setMode(bool light) {
+    setState(() => kLightMode = light);
+    themeVersion.value++;
+    saveAppearance();
+  }
+
+  void _setAccent(int index) {
+    setState(() => kAccentIndex = index);
+    themeVersion.value++;
+    saveAppearance();
+  }
+
+  Widget _appearanceSection() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: kCard,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text('Mode',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(child: _modeButton(false, Icons.dark_mode_outlined, 'Dark')),
+              const SizedBox(width: 10),
+              Expanded(child: _modeButton(true, Icons.light_mode_outlined, 'Light')),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const Text('Accent color',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 14,
+            runSpacing: 14,
+            children: List<Widget>.generate(kAccents.length, (int i) {
+              final AccentOption option = kAccents[i];
+              final bool selected = i == kAccentIndex;
+              return GestureDetector(
+                onTap: () => _setAccent(i),
+                child: SizedBox(
+                  width: 58,
+                  child: Column(
+                    children: <Widget>[
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: option.color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: selected ? kText : kBorder,
+                            width: selected ? 3 : 1,
+                          ),
+                        ),
+                        child: selected
+                            ? Icon(Icons.check,
+                                color: onColor(option.color), size: 22)
+                            : null,
+                      ),
+                      const SizedBox(height: 5),
+                      Text(option.name,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: selected ? kText : kMuted,
+                              fontWeight: selected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal)),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeButton(bool light, IconData icon, String label) {
+    final bool selected = kLightMode == light;
+    return SizedBox(
+      height: 50,
+      child: ElevatedButton.icon(
+        onPressed: () => _setMode(light),
+        icon: Icon(icon, size: 20),
+        label: Text(label,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: selected ? kGold : kCardAlt,
+          foregroundColor: selected ? kOnAccent : kText,
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      ),
+    );
+  }
+
+  Widget _logoSection() {
+    Uint8List? bytes;
+    if (_logoBase64.isNotEmpty) {
+      try {
+        bytes = base64Decode(_logoBase64);
+      } catch (_) {
+        bytes = null;
+      }
+    }
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: kCard,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kBorder),
+      ),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: kBorder),
+            ),
+            child: bytes == null
+                ? Icon(Icons.image_outlined, color: kMuted, size: 32)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.memory(bytes, fit: BoxFit.contain),
+                  ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text('Business logo',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                const SizedBox(height: 4),
+                Text(
+                  bytes == null
+                      ? 'Add your logo — it shows on every invoice and PDF.'
+                      : 'This logo shows on every invoice and PDF.',
+                  style: TextStyle(color: kMuted, fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: <Widget>[
+                    ElevatedButton.icon(
+                      onPressed: _pickLogo,
+                      icon: const Icon(Icons.upload_outlined, size: 18),
+                      label: Text(bytes == null ? 'Add logo' : 'Change logo'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kGold,
+                        foregroundColor: kOnAccent,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    if (bytes != null)
+                      OutlinedButton(
+                        onPressed: _removeLogo,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: kText,
+                          side: BorderSide(color: kBorder),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: const Text('Remove'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _field(TextEditingController controller, String label,
@@ -1187,12 +1494,17 @@ class _ProfileTabState extends State<ProfileTab> {
           const Text('Profile',
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'These details appear on every invoice you send.',
             style: TextStyle(color: kMuted),
           ),
           const SizedBox(height: 24),
+          sectionTitle('Appearance'),
+          _appearanceSection(),
+          const SizedBox(height: 24),
           sectionTitle('Business details'),
+          _logoSection(),
+          const SizedBox(height: 16),
           _field(_name, 'Business name'),
           _field(_phone, 'Phone', keyboard: TextInputType.phone),
           _field(_email, 'Email', keyboard: TextInputType.emailAddress),
@@ -1210,7 +1522,7 @@ class _ProfileTabState extends State<ProfileTab> {
               onPressed: _save,
               style: ElevatedButton.styleFrom(
                 backgroundColor: kGold,
-                foregroundColor: Colors.black,
+                foregroundColor: kOnAccent,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
@@ -1241,8 +1553,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       width: 64,
                       height: 64,
                       color: kGold,
-                      child: const Icon(Icons.receipt_long,
-                          color: Colors.black, size: 32),
+                      child: Icon(Icons.receipt_long, color: kOnAccent, size: 32),
                     ),
                   ),
                 ),
@@ -1251,19 +1562,19 @@ class _ProfileTabState extends State<ProfileTab> {
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                const Text('Version $currentVersion',
+                Text('Version $currentVersion',
                     style: TextStyle(color: kMuted)),
                 const SizedBox(height: 4),
-                const Text('GEM Graphics & Animation, Lagos',
+                Text('GEM Graphics & Animation, Lagos',
                     style: TextStyle(color: kMuted)),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
                   onPressed: () => checkForUpdates(context, manual: true),
-                  icon: const Icon(Icons.system_update, color: kGold),
-                  label: const Text('Check for updates',
+                  icon: Icon(Icons.system_update, color: kGold),
+                  label: Text('Check for updates',
                       style: TextStyle(color: kGold)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: kGold),
+                    side: BorderSide(color: kGold),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
@@ -1386,13 +1697,20 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       builder: (BuildContext context, Widget? child) {
         return Theme(
           data: ThemeData(
-            brightness: Brightness.dark,
-            colorScheme: const ColorScheme.dark(
-              primary: kGold,
-              onPrimary: Colors.black,
-              surface: kCard,
-              onSurface: Colors.white,
-            ),
+            brightness: kLightMode ? Brightness.light : Brightness.dark,
+            colorScheme: kLightMode
+                ? ColorScheme.light(
+                    primary: kGold,
+                    onPrimary: kOnAccent,
+                    surface: kCard,
+                    onSurface: kText,
+                  )
+                : ColorScheme.dark(
+                    primary: kGold,
+                    onPrimary: kOnAccent,
+                    surface: kCard,
+                    onSurface: kText,
+                  ),
           ),
           child: child ?? const SizedBox.shrink(),
         );
@@ -1467,7 +1785,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
         ),
         child: Row(
           children: <Widget>[
-            const Icon(Icons.calendar_today_outlined,
+            Icon(Icons.calendar_today_outlined,
                 color: kGold, size: 18),
             const SizedBox(width: 10),
             Expanded(
@@ -1476,7 +1794,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                 children: <Widget>[
                   Text(label,
                       style:
-                          const TextStyle(color: kMuted, fontSize: 12)),
+                          TextStyle(color: kMuted, fontSize: 12)),
                   Text(value == null ? 'Not set' : fmtDate(value),
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                 ],
@@ -1485,7 +1803,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
             if (onClear != null && value != null)
               GestureDetector(
                 onTap: onClear,
-                child: const Icon(Icons.close, color: kMuted, size: 18),
+                child: Icon(Icons.close, color: kMuted, size: 18),
               ),
           ],
         ),
@@ -1500,13 +1818,13 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
         children: <Widget>[
           Text(label,
               style: TextStyle(
-                  color: bold ? Colors.white : kMuted,
+                  color: bold ? kText : kMuted,
                   fontSize: bold ? 17 : 15,
                   fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
           const Spacer(),
           Text(value,
               style: TextStyle(
-                  color: bold ? kGold : Colors.white,
+                  color: bold ? kGold : kText,
                   fontSize: bold ? 19 : 15,
                   fontWeight: FontWeight.bold)),
         ],
@@ -1522,7 +1840,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       appBar: AppBar(
         backgroundColor: kBg,
         elevation: 0,
-        foregroundColor: Colors.white,
+        foregroundColor: kText,
         title: Text(editing ? 'Edit Invoice' : 'Create Invoice',
             style: const TextStyle(fontWeight: FontWeight.bold)),
       ),
@@ -1624,7 +1942,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                           alignment: Alignment.centerRight,
                           child: Text(
                             money(row.total),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontWeight: FontWeight.bold, color: kGold),
                           ),
                         ),
@@ -1637,11 +1955,11 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           }),
           OutlinedButton.icon(
             onPressed: () => setState(() => _rows.add(_ItemRow())),
-            icon: const Icon(Icons.add, color: kGold),
-            label: const Text('Add item',
+            icon: Icon(Icons.add, color: kGold),
+            label: Text('Add item',
                 style: TextStyle(color: kGold, fontWeight: FontWeight.bold)),
             style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: kGold),
+              side: BorderSide(color: kGold),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14)),
@@ -1685,7 +2003,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                 if (_discountPct > 0)
                   _totalRow('Discount', '-${money(_discountAmount)}'),
                 if (_vatPct > 0) _totalRow('VAT', money(_vatAmount)),
-                const Divider(color: kBorder),
+                Divider(color: kBorder),
                 _totalRow('Total', money(_total), bold: true),
               ],
             ),
@@ -1732,7 +2050,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               onPressed: _save,
               style: ElevatedButton.styleFrom(
                 backgroundColor: kGold,
-                foregroundColor: Colors.black,
+                foregroundColor: kOnAccent,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
@@ -1827,7 +2145,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
   Future<void> _sharePdf() async {
     final pw.Document doc = pw.Document();
-    const PdfColor gold = PdfColor.fromInt(0xFFE8B33C);
+    final PdfColor gold = PdfColor.fromInt(kAccent.toARGB32());
     const PdfColor dark = PdfColor.fromInt(0xFF101010);
     const PdfColor grey = PdfColor.fromInt(0xFF666666);
     const PdfColor lightGrey = PdfColor.fromInt(0xFFF5F5F5);
@@ -1869,6 +2187,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: <pw.Widget>[
+                      if (_profile.logoBytes != null) ...<pw.Widget>[
+                        pw.Image(
+                          pw.MemoryImage(_profile.logoBytes!),
+                          width: 110,
+                          height: 64,
+                          fit: pw.BoxFit.contain,
+                        ),
+                        pw.SizedBox(height: 8),
+                      ],
                       pw.Text(_profile.name,
                           style: pw.TextStyle(
                               fontSize: 20, fontWeight: pw.FontWeight.bold)),
@@ -2074,7 +2401,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: kMuted)),
+            child: Text('Cancel', style: TextStyle(color: kMuted)),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
@@ -2133,7 +2460,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       appBar: AppBar(
         backgroundColor: kBg,
         elevation: 0,
-        foregroundColor: Colors.white,
+        foregroundColor: kText,
         title: Text(inv.number,
             style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: <Widget>[
@@ -2163,6 +2490,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
+                    if (_profile.logoBytes != null) ...<Widget>[
+                      Image.memory(
+                        _profile.logoBytes!,
+                        width: 64,
+                        height: 64,
+                        fit: BoxFit.contain,
+                      ),
+                      const SizedBox(width: 14),
+                    ],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2190,7 +2526,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: <Widget>[
-                        const Text('INVOICE',
+                        Text('INVOICE',
                             style: TextStyle(
                                 color: kGold,
                                 fontSize: 22,
@@ -2227,7 +2563,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       style: const TextStyle(
                           color: Colors.black54, fontSize: 12)),
                 const SizedBox(height: 16),
-                const Divider(color: kGold, thickness: 2),
+                Divider(color: kGold, thickness: 2),
                 ...inv.items.map((InvoiceItem item) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 7),
                       child: Row(
@@ -2329,7 +2665,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: kGold,
-                foregroundColor: Colors.black,
+                foregroundColor: kOnAccent,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
@@ -2342,11 +2678,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 child: OutlinedButton.icon(
                   onPressed: () => Share.share(_shareText(),
                       subject: 'Invoice ${inv.number}'),
-                  icon: const Icon(Icons.share_outlined, color: kGold),
-                  label: const Text('Share text',
-                      style: TextStyle(color: Colors.white)),
+                  icon: Icon(Icons.share_outlined, color: kGold),
+                  label: Text('Share text', style: TextStyle(color: kText)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: kBorder),
+                    side: BorderSide(color: kBorder),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
@@ -2368,11 +2703,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           }
                         }
                       : null,
-                  icon: const Icon(Icons.copy_outlined, color: kGold),
-                  label: const Text('Copy bank',
-                      style: TextStyle(color: Colors.white)),
+                  icon: Icon(Icons.copy_outlined, color: kGold),
+                  label: Text('Copy bank', style: TextStyle(color: kText)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: kBorder),
+                    side: BorderSide(color: kBorder),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
@@ -2397,7 +2731,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       fontSize: 16, fontWeight: FontWeight.bold)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: inv.paid ? kCardAlt : kGreen,
-                foregroundColor: inv.paid ? Colors.white : Colors.black,
+                foregroundColor: inv.paid ? kText : Colors.black,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
