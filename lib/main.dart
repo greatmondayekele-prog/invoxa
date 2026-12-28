@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 // ---------------------------------------------------------------------------
 // Invoxa by GEM — invoice app for small businesses.
@@ -20,6 +22,9 @@ const Color kGold = Color(0xFFE8B33C);
 const Color kGreen = Color(0xFF2ECC71);
 const Color kMuted = Color(0xFF9A9A9A);
 const Color kBorder = Color(0xFF2E2E2E);
+
+/// Current app version. Bump together with pubspec.yaml and version.json.
+const String currentVersion = '1.0.1';
 
 String _grouped(double value) {
   final bool negative = value < 0;
@@ -49,6 +54,117 @@ const List<String> _months = <String>[
 ];
 
 String fmtDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+
+// ---------------------------------------------------------------------------
+// In-app update alert
+// Checks version.json on GitHub; if a newer version exists, offers download.
+// Silent on failure/offline unless the user tapped "Check for updates".
+// ---------------------------------------------------------------------------
+
+bool _isNewerVersion(String latest, String current) {
+  List<int> parse(String v) => v
+      .split('.')
+      .map((String part) => int.tryParse(part.trim()) ?? 0)
+      .toList();
+  final List<int> a = parse(latest);
+  final List<int> b = parse(current);
+  final int len = a.length > b.length ? a.length : b.length;
+  for (int i = 0; i < len; i++) {
+    final int av = i < a.length ? a[i] : 0;
+    final int bv = i < b.length ? b[i] : 0;
+    if (av != bv) return av > bv;
+  }
+  return false;
+}
+
+Future<void> checkForUpdates(BuildContext context,
+    {bool manual = false}) async {
+  try {
+    final HttpClient client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final HttpClientRequest request = await client
+          .getUrl(Uri.parse(
+              'https://raw.githubusercontent.com/greatmondayekele-prog/invoxa/main/version.json'))
+          .timeout(const Duration(seconds: 6));
+      final HttpClientResponse response =
+          await request.close().timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) {
+        throw const HttpException('version check failed');
+      }
+      final String body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 6));
+      final Map<String, dynamic> data =
+          jsonDecode(body) as Map<String, dynamic>;
+      final String latest = (data['latest_version'] ?? '') as String;
+      final String downloadUrl = (data['download_url'] ?? '') as String;
+      final String notes = (data['notes'] ?? '') as String;
+      if (!context.mounted) return;
+      if (latest.isNotEmpty && _isNewerVersion(latest, currentVersion)) {
+        await showDialog<void>(
+          context: context,
+          builder: (BuildContext dialogContext) => AlertDialog(
+            backgroundColor: kCard,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20)),
+            title: const Text('Update available',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            content: Text(
+              notes.isEmpty
+                  ? 'Invoxa $latest is ready.'
+                  : 'Invoxa $latest is ready.\n\n$notes',
+              style: const TextStyle(color: kMuted),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child:
+                    const Text('Later', style: TextStyle(color: kMuted)),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.of(dialogContext).pop();
+                  if (downloadUrl.isNotEmpty) {
+                    try {
+                      await launchUrl(Uri.parse(downloadUrl),
+                          mode: LaunchMode.externalApplication);
+                    } catch (_) {
+                      // Ignore: browser unavailable.
+                    }
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: kGold,
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Download update',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        );
+      } else if (manual) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("You're on the latest version")),
+        );
+      }
+    } finally {
+      client.close(force: true);
+    }
+  } catch (_) {
+    if (manual && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text("Couldn't check for updates. Try again later.")),
+      );
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Models
@@ -333,6 +449,9 @@ class _RootScreenState extends State<RootScreen> {
     super.initState();
     Store.load().then((Store store) {
       if (mounted) setState(() => _store = store);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkForUpdates(context);
     });
   }
 
@@ -1132,11 +1251,23 @@ class _ProfileTabState extends State<ProfileTab> {
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                const Text('Version 1.0.0',
+                const Text('Version $currentVersion',
                     style: TextStyle(color: kMuted)),
                 const SizedBox(height: 4),
                 const Text('GEM Graphics & Animation, Lagos',
                     style: TextStyle(color: kMuted)),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: () => checkForUpdates(context, manual: true),
+                  icon: const Icon(Icons.system_update, color: kGold),
+                  label: const Text('Check for updates',
+                      style: TextStyle(color: kGold)),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: kGold),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
               ],
             ),
           ),
