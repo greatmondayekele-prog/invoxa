@@ -51,6 +51,9 @@ jobs:
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons
 
+        - name: Restore permanent signing key
+        run: mkdir -p ~/.android && base64 -d signing/debug.keystore.b64 > ~/.android/debug.keystore
+
       - name: Build release APK
         run: flutter build apk --release
 
