@@ -1,0 +1,2279 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// ---------------------------------------------------------------------------
+// Invoxa by GEM — invoice app for small businesses.
+// Flat dark + flat gold design. No gradients anywhere.
+// ---------------------------------------------------------------------------
+
+const Color kBg = Color(0xFF101010);
+const Color kCard = Color(0xFF1C1C1C);
+const Color kCardAlt = Color(0xFF242424);
+const Color kGold = Color(0xFFE8B33C);
+const Color kGreen = Color(0xFF2ECC71);
+const Color kMuted = Color(0xFF9A9A9A);
+const Color kBorder = Color(0xFF2E2E2E);
+
+String _grouped(double value) {
+  final bool negative = value < 0;
+  final double abs = value.abs();
+  final bool whole = abs == abs.roundToDouble();
+  final String fixed = abs.toStringAsFixed(whole ? 0 : 2);
+  final List<String> parts = fixed.split('.');
+  final String digits = parts[0];
+  final StringBuffer out = StringBuffer();
+  for (int i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+    out.write(digits[i]);
+  }
+  final String decimals = parts.length > 1 ? '.${parts[1]}' : '';
+  return '${negative ? '-' : ''}$out$decimals';
+}
+
+/// Naira formatting for the UI, e.g. ₦50,000
+String money(double value) => '₦${_grouped(value)}';
+
+/// PDF-safe formatting (standard PDF fonts have no ₦ glyph).
+String moneyPdf(double value) => 'NGN ${_grouped(value)}';
+
+const List<String> _months = <String>[
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+String fmtDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+class InvoiceItem {
+  InvoiceItem({required this.name, required this.qty, required this.price});
+
+  String name;
+  double qty;
+  double price;
+
+  double get total => qty * price;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'qty': qty,
+        'price': price,
+      };
+
+  factory InvoiceItem.fromJson(Map<String, dynamic> json) => InvoiceItem(
+        name: (json['name'] ?? '') as String,
+        qty: ((json['qty'] ?? 1) as num).toDouble(),
+        price: ((json['price'] ?? 0) as num).toDouble(),
+      );
+}
+
+class Invoice {
+  Invoice({
+    required this.id,
+    required this.number,
+    required this.customer,
+    required this.phone,
+    required this.date,
+    required this.dueDate,
+    required this.items,
+    required this.discountPct,
+    required this.vatPct,
+    required this.notes,
+    required this.paid,
+  });
+
+  String id;
+  String number;
+  String customer;
+  String phone;
+  DateTime date;
+  DateTime? dueDate;
+  List<InvoiceItem> items;
+  double discountPct;
+  double vatPct;
+  String notes;
+  bool paid;
+
+  double get subtotal =>
+      items.fold<double>(0, (double sum, InvoiceItem i) => sum + i.total);
+  double get discountAmount => subtotal * discountPct / 100;
+  double get vatAmount => (subtotal - discountAmount) * vatPct / 100;
+  double get total => subtotal - discountAmount + vatAmount;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'number': number,
+        'customer': customer,
+        'phone': phone,
+        'date': date.toIso8601String(),
+        'dueDate': dueDate?.toIso8601String(),
+        'items': items.map((InvoiceItem i) => i.toJson()).toList(),
+        'discountPct': discountPct,
+        'vatPct': vatPct,
+        'notes': notes,
+        'paid': paid,
+      };
+
+  factory Invoice.fromJson(Map<String, dynamic> json) => Invoice(
+        id: (json['id'] ?? '') as String,
+        number: (json['number'] ?? '') as String,
+        customer: (json['customer'] ?? '') as String,
+        phone: (json['phone'] ?? '') as String,
+        date: DateTime.tryParse((json['date'] ?? '') as String) ??
+            DateTime.now(),
+        dueDate: json['dueDate'] == null
+            ? null
+            : DateTime.tryParse(json['dueDate'] as String),
+        items: ((json['items'] ?? <dynamic>[]) as List<dynamic>)
+            .map((dynamic e) =>
+                InvoiceItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        discountPct: ((json['discountPct'] ?? 0) as num).toDouble(),
+        vatPct: ((json['vatPct'] ?? 0) as num).toDouble(),
+        notes: (json['notes'] ?? '') as String,
+        paid: (json['paid'] ?? false) as bool,
+      );
+}
+
+class BusinessProfile {
+  BusinessProfile({
+    this.name = 'GEM Graphics & Animation',
+    this.phone = '08068648958',
+    this.email = '',
+    this.address = '',
+    this.bankName = '',
+    this.accountNumber = '',
+    this.accountName = '',
+  });
+
+  String name;
+  String phone;
+  String email;
+  String address;
+  String bankName;
+  String accountNumber;
+  String accountName;
+
+  bool get hasBank =>
+      bankName.trim().isNotEmpty || accountNumber.trim().isNotEmpty;
+
+  String get bankText {
+    final List<String> lines = <String>[];
+    if (bankName.trim().isNotEmpty) lines.add('Bank: ${bankName.trim()}');
+    if (accountNumber.trim().isNotEmpty) {
+      lines.add('Account Number: ${accountNumber.trim()}');
+    }
+    if (accountName.trim().isNotEmpty) {
+      lines.add('Account Name: ${accountName.trim()}');
+    }
+    return lines.join('\n');
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'phone': phone,
+        'email': email,
+        'address': address,
+        'bankName': bankName,
+        'accountNumber': accountNumber,
+        'accountName': accountName,
+      };
+
+  factory BusinessProfile.fromJson(Map<String, dynamic> json) =>
+      BusinessProfile(
+        name: (json['name'] ?? 'GEM Graphics & Animation') as String,
+        phone: (json['phone'] ?? '08068648958') as String,
+        email: (json['email'] ?? '') as String,
+        address: (json['address'] ?? '') as String,
+        bankName: (json['bankName'] ?? '') as String,
+        accountNumber: (json['accountNumber'] ?? '') as String,
+        accountName: (json['accountName'] ?? '') as String,
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Local storage
+// ---------------------------------------------------------------------------
+
+class Store {
+  Store(this._prefs);
+
+  final SharedPreferences _prefs;
+
+  BusinessProfile profile = BusinessProfile();
+  List<Invoice> invoices = <Invoice>[];
+  int counter = 1;
+
+  static Future<Store> load() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final Store store = Store(prefs);
+
+    final String? profileJson = prefs.getString('profile');
+    if (profileJson != null) {
+      store.profile = BusinessProfile.fromJson(
+          jsonDecode(profileJson) as Map<String, dynamic>);
+    }
+
+    final String? invoicesJson = prefs.getString('invoices');
+    if (invoicesJson != null) {
+      store.invoices = (jsonDecode(invoicesJson) as List<dynamic>)
+          .map((dynamic e) => Invoice.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+
+    store.counter = prefs.getInt('counter') ?? 1;
+
+    if (!(prefs.getBool('seeded') ?? false)) {
+      // One clearly-labelled sample so the first open is not empty.
+      store.invoices = <Invoice>[
+        Invoice(
+          id: 'sample-1',
+          number: 'INV-0001',
+          customer: 'Sample Customer',
+          phone: '',
+          date: DateTime.now(),
+          dueDate: DateTime.now().add(const Duration(days: 7)),
+          items: <InvoiceItem>[
+            InvoiceItem(name: 'Logo design', qty: 1, price: 50000),
+          ],
+          discountPct: 0,
+          vatPct: 0,
+          notes: 'Sample invoice — delete me anytime.',
+          paid: false,
+        ),
+      ];
+      store.counter = 2;
+      await prefs.setBool('seeded', true);
+      await store.saveInvoices();
+      await store.saveCounter();
+    }
+
+    store._sort();
+    return store;
+  }
+
+  void _sort() {
+    invoices.sort((Invoice a, Invoice b) => b.date.compareTo(a.date));
+  }
+
+  String nextNumber() => 'INV-${counter.toString().padLeft(4, '0')}';
+
+  Future<void> saveProfile() async {
+    await _prefs.setString('profile', jsonEncode(profile.toJson()));
+  }
+
+  Future<void> saveInvoices() async {
+    _sort();
+    await _prefs.setString(
+      'invoices',
+      jsonEncode(invoices.map((Invoice i) => i.toJson()).toList()),
+    );
+  }
+
+  Future<void> saveCounter() async {
+    await _prefs.setInt('counter', counter);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// App root
+// ---------------------------------------------------------------------------
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const InvoxaApp());
+}
+
+class InvoxaApp extends StatelessWidget {
+  const InvoxaApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Invoxa',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: kBg,
+        colorScheme: const ColorScheme.dark(
+          primary: kGold,
+          onPrimary: Colors.black,
+          surface: kCard,
+          onSurface: Colors.white,
+        ),
+        useMaterial3: true,
+      ),
+      home: const RootScreen(),
+    );
+  }
+}
+
+class RootScreen extends StatefulWidget {
+  const RootScreen({super.key});
+
+  @override
+  State<RootScreen> createState() => _RootScreenState();
+}
+
+class _RootScreenState extends State<RootScreen> {
+  Store? _store;
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Store.load().then((Store store) {
+      if (mounted) setState(() => _store = store);
+    });
+  }
+
+  Future<void> _saveInvoice(Invoice invoice) async {
+    final Store store = _store!;
+    final int index =
+        store.invoices.indexWhere((Invoice i) => i.id == invoice.id);
+    if (index >= 0) {
+      store.invoices[index] = invoice;
+    } else {
+      if (invoice.number.isEmpty) {
+        invoice.number = store.nextNumber();
+        store.counter += 1;
+        await store.saveCounter();
+      }
+      store.invoices.add(invoice);
+    }
+    await store.saveInvoices();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _deleteInvoice(Invoice invoice) async {
+    final Store store = _store!;
+    store.invoices.removeWhere((Invoice i) => i.id == invoice.id);
+    await store.saveInvoices();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _togglePaid(Invoice invoice) async {
+    invoice.paid = !invoice.paid;
+    await _store!.saveInvoices();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saveProfile(BusinessProfile profile) async {
+    _store!.profile = profile;
+    await _store!.saveProfile();
+    if (mounted) setState(() {});
+  }
+
+  void _openEditor([Invoice? invoice]) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => InvoiceEditorScreen(
+          invoice: invoice,
+          onSave: _saveInvoice,
+        ),
+      ),
+    );
+  }
+
+  void _openDetail(Invoice invoice) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => InvoiceDetailScreen(
+          invoice: invoice,
+          profile: _store!.profile,
+          onSave: _saveInvoice,
+          onDelete: _deleteInvoice,
+          onTogglePaid: _togglePaid,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Store? store = _store;
+    if (store == null) {
+      return const Scaffold(
+        backgroundColor: kBg,
+        body: Center(child: CircularProgressIndicator(color: kGold)),
+      );
+    }
+
+    final List<Widget> tabs = <Widget>[
+      HomeTab(
+        store: store,
+        onNew: () => _openEditor(),
+        onOpen: _openDetail,
+        onSeeAll: () => setState(() => _tab = 1),
+        onProfile: () => setState(() => _tab = 3),
+      ),
+      InvoicesTab(store: store, onOpen: _openDetail),
+      ReportsTab(store: store),
+      ProfileTab(profile: store.profile, onSave: _saveProfile),
+    ];
+
+    return Scaffold(
+      backgroundColor: kBg,
+      body: IndexedStack(index: _tab, children: tabs),
+      floatingActionButton: (_tab == 0 || _tab == 1)
+          ? FloatingActionButton.extended(
+              backgroundColor: kGold,
+              foregroundColor: Colors.black,
+              onPressed: () => _openEditor(),
+              icon: const Icon(Icons.add),
+              label: const Text('New Invoice',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: kCard,
+        indicatorColor: kGold,
+        selectedIndex: _tab,
+        onDestinationSelected: (int i) => setState(() => _tab = i),
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home, color: Colors.black),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long, color: Colors.black),
+            label: 'Invoices',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart, color: Colors.black),
+            label: 'Reports',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person, color: Colors.black),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Shared widgets
+// ---------------------------------------------------------------------------
+
+Widget statusChip(bool paid) {
+  final Color color = paid ? kGreen : kGold;
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.15),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: color),
+    ),
+    child: Text(
+      paid ? 'PAID' : 'UNPAID',
+      style: TextStyle(
+        color: color,
+        fontSize: 11,
+        fontWeight: FontWeight.bold,
+        letterSpacing: 0.5,
+      ),
+    ),
+  );
+}
+
+Widget invoiceTile(Invoice invoice, VoidCallback onTap) {
+  final String initial = invoice.customer.trim().isEmpty
+      ? '?'
+      : invoice.customer.trim()[0].toUpperCase();
+  return Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    decoration: BoxDecoration(
+      color: kCard,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: kBorder),
+    ),
+    child: ListTile(
+      onTap: onTap,
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      leading: CircleAvatar(
+        radius: 24,
+        backgroundColor: kGold,
+        child: Text(
+          initial,
+          style: const TextStyle(
+            color: Colors.black,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+      ),
+      title: Text(
+        invoice.customer,
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        '${invoice.number}  •  ${fmtDate(invoice.date)}',
+        style: const TextStyle(color: kMuted),
+      ),
+      trailing: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          Text(
+            money(invoice.total),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          ),
+          const SizedBox(height: 4),
+          statusChip(invoice.paid),
+        ],
+      ),
+    ),
+  );
+}
+
+Widget statCard(String label, String value, Color accent) {
+  return Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: kCard,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: kBorder),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Container(
+              width: 10,
+              height: 10,
+              decoration:
+                  BoxDecoration(color: accent, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Text(label, style: const TextStyle(color: kMuted, fontSize: 13)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+InputDecoration fieldDecoration(String label, {String? hint}) {
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    labelStyle: const TextStyle(color: kMuted),
+    hintStyle: const TextStyle(color: kMuted),
+    filled: true,
+    fillColor: kCard,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: kBorder),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: kBorder),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: kGold, width: 1.5),
+    ),
+  );
+}
+
+Widget sectionTitle(String text) {
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Home tab
+// ---------------------------------------------------------------------------
+
+class HomeTab extends StatelessWidget {
+  const HomeTab({
+    super.key,
+    required this.store,
+    required this.onNew,
+    required this.onOpen,
+    required this.onSeeAll,
+    required this.onProfile,
+  });
+
+  final Store store;
+  final VoidCallback onNew;
+  final void Function(Invoice) onOpen;
+  final VoidCallback onSeeAll;
+  final VoidCallback onProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final double totalInvoiced = store.invoices
+        .fold<double>(0, (double s, Invoice i) => s + i.total);
+    final double paidTotal = store.invoices
+        .where((Invoice i) => i.paid)
+        .fold<double>(0, (double s, Invoice i) => s + i.total);
+    final double outstanding = totalInvoiced - paidTotal;
+    final List<Invoice> recent = store.invoices.take(5).toList();
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset(
+                  'assets/icon.png',
+                  width: 48,
+                  height: 48,
+                  errorBuilder: (BuildContext context, Object error,
+                          StackTrace? stack) =>
+                      Container(
+                    width: 48,
+                    height: 48,
+                    color: kGold,
+                    child: const Icon(Icons.receipt_long,
+                        color: Colors.black),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Invoxa',
+                      style: TextStyle(
+                          fontSize: 24, fontWeight: FontWeight.bold)),
+                  Text('by GEM',
+                      style: TextStyle(
+                          color: kGold, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: onProfile,
+                icon: const Icon(Icons.settings_outlined),
+                color: Colors.white,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: kCard,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: kBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text('Total invoiced',
+                    style: TextStyle(color: kMuted, fontSize: 13)),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    money(totalInvoiced),
+                    style: const TextStyle(
+                        fontSize: 34, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: <Widget>[
+              Expanded(child: statCard('Paid', money(paidTotal), kGreen)),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: statCard('Outstanding', money(outstanding), kGold)),
+            ],
+          ),
+          const SizedBox(height: 28),
+          Row(
+            children: <Widget>[
+              const Text('Recent invoices',
+                  style:
+                      TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Spacer(),
+              TextButton(
+                onPressed: onSeeAll,
+                child: const Text('See all',
+                    style: TextStyle(color: kGold)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (recent.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Text(
+                'No invoices yet.\nTap New Invoice to create your first one.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: kMuted, fontSize: 15),
+              ),
+            )
+          else
+            ...recent.map((Invoice i) => invoiceTile(i, () => onOpen(i))),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Invoices tab
+// ---------------------------------------------------------------------------
+
+class InvoicesTab extends StatefulWidget {
+  const InvoicesTab({super.key, required this.store, required this.onOpen});
+
+  final Store store;
+  final void Function(Invoice) onOpen;
+
+  @override
+  State<InvoicesTab> createState() => _InvoicesTabState();
+}
+
+class _InvoicesTabState extends State<InvoicesTab> {
+  String _query = '';
+  String _filter = 'All';
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Invoice> filtered = widget.store.invoices.where((Invoice i) {
+      final bool matchesFilter = _filter == 'All' ||
+          (_filter == 'Paid' && i.paid) ||
+          (_filter == 'Unpaid' && !i.paid);
+      final String q = _query.trim().toLowerCase();
+      final bool matchesQuery = q.isEmpty ||
+          i.customer.toLowerCase().contains(q) ||
+          i.number.toLowerCase().contains(q);
+      return matchesFilter && matchesQuery;
+    }).toList();
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+        children: <Widget>[
+          const Text('Invoices',
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 16),
+          TextField(
+            onChanged: (String v) => setState(() => _query = v),
+            decoration: fieldDecoration('Search customer or number')
+                .copyWith(prefixIcon: const Icon(Icons.search, color: kMuted)),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: <String>['All', 'Paid', 'Unpaid'].map((String f) {
+              final bool selected = _filter == f;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(f),
+                  selected: selected,
+                  onSelected: (_) => setState(() => _filter = f),
+                  selectedColor: kGold,
+                  backgroundColor: kCard,
+                  labelStyle: TextStyle(
+                    color: selected ? Colors.black : Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  side: const BorderSide(color: kBorder),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 18),
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Text(
+                'Nothing here yet.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: kMuted, fontSize: 15),
+              ),
+            )
+          else
+            ...filtered.map(
+                (Invoice i) => invoiceTile(i, () => widget.onOpen(i))),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Reports tab
+// ---------------------------------------------------------------------------
+
+class ReportsTab extends StatelessWidget {
+  const ReportsTab({super.key, required this.store});
+
+  final Store store;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Invoice> paid =
+        store.invoices.where((Invoice i) => i.paid).toList();
+    final List<Invoice> unpaid =
+        store.invoices.where((Invoice i) => !i.paid).toList();
+    final double paidTotal =
+        paid.fold<double>(0, (double s, Invoice i) => s + i.total);
+    final double unpaidTotal =
+        unpaid.fold<double>(0, (double s, Invoice i) => s + i.total);
+    final double grand = paidTotal + unpaidTotal;
+
+    final Map<String, double> byCustomer = <String, double>{};
+    for (final Invoice i in store.invoices) {
+      byCustomer[i.customer] = (byCustomer[i.customer] ?? 0) + i.total;
+    }
+    final List<MapEntry<String, double>> top = byCustomer.entries.toList()
+      ..sort((MapEntry<String, double> a, MapEntry<String, double> b) =>
+          b.value.compareTo(a.value));
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+        children: <Widget>[
+          const Text('Reports',
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 20),
+          Row(
+            children: <Widget>[
+              Expanded(child: statCard('Paid', money(paidTotal), kGreen)),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: statCard('Outstanding', money(unpaidTotal), kGold)),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: kCard,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: kBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                sectionTitle('Summary'),
+                _reportRow('Total invoices', '${store.invoices.length}'),
+                _reportRow('Paid invoices', '${paid.length}'),
+                _reportRow('Unpaid invoices', '${unpaid.length}'),
+                _reportRow('Total invoiced', money(grand)),
+                const SizedBox(height: 16),
+                const Text('Collected',
+                    style: TextStyle(color: kMuted, fontSize: 13)),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: grand == 0 ? 0 : paidTotal / grand,
+                    minHeight: 12,
+                    backgroundColor: kCardAlt,
+                    valueColor: const AlwaysStoppedAnimation<Color>(kGreen),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  grand == 0
+                      ? 'No invoices yet'
+                      : '${(paidTotal / grand * 100).toStringAsFixed(0)}% of invoiced money collected',
+                  style: const TextStyle(color: kMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          sectionTitle('Top customers'),
+          if (top.isEmpty)
+            const Text('No customers yet.',
+                style: TextStyle(color: kMuted))
+          else
+            ...top.take(5).map((MapEntry<String, double> e) => Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: kCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: kBorder),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      CircleAvatar(
+                        backgroundColor: kGold,
+                        child: Text(
+                          e.key.trim().isEmpty
+                              ? '?'
+                              : e.key.trim()[0].toUpperCase(),
+                          style: const TextStyle(
+                              color: Colors.black,
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(e.key,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                      Text(money(e.value),
+                          style:
+                              const TextStyle(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                )),
+        ],
+      ),
+    );
+  }
+
+  Widget _reportRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: <Widget>[
+          Text(label, style: const TextStyle(color: kMuted)),
+          const Spacer(),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Profile tab (business settings)
+// ---------------------------------------------------------------------------
+
+class ProfileTab extends StatefulWidget {
+  const ProfileTab({super.key, required this.profile, required this.onSave});
+
+  final BusinessProfile profile;
+  final Future<void> Function(BusinessProfile) onSave;
+
+  @override
+  State<ProfileTab> createState() => _ProfileTabState();
+}
+
+class _ProfileTabState extends State<ProfileTab> {
+  late final TextEditingController _name;
+  late final TextEditingController _phone;
+  late final TextEditingController _email;
+  late final TextEditingController _address;
+  late final TextEditingController _bankName;
+  late final TextEditingController _accountNumber;
+  late final TextEditingController _accountName;
+
+  @override
+  void initState() {
+    super.initState();
+    final BusinessProfile p = widget.profile;
+    _name = TextEditingController(text: p.name);
+    _phone = TextEditingController(text: p.phone);
+    _email = TextEditingController(text: p.email);
+    _address = TextEditingController(text: p.address);
+    _bankName = TextEditingController(text: p.bankName);
+    _accountNumber = TextEditingController(text: p.accountNumber);
+    _accountName = TextEditingController(text: p.accountName);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _email.dispose();
+    _address.dispose();
+    _bankName.dispose();
+    _accountNumber.dispose();
+    _accountName.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    await widget.onSave(BusinessProfile(
+      name: _name.text.trim().isEmpty
+          ? 'My Business'
+          : _name.text.trim(),
+      phone: _phone.text.trim(),
+      email: _email.text.trim(),
+      address: _address.text.trim(),
+      bankName: _bankName.text.trim(),
+      accountNumber: _accountNumber.text.trim(),
+      accountName: _accountName.text.trim(),
+    ));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Business profile saved')),
+      );
+    }
+  }
+
+  Widget _field(TextEditingController controller, String label,
+      {TextInputType? keyboard}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboard,
+        decoration: fieldDecoration(label),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+        children: <Widget>[
+          const Text('Profile',
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          const Text(
+            'These details appear on every invoice you send.',
+            style: TextStyle(color: kMuted),
+          ),
+          const SizedBox(height: 24),
+          sectionTitle('Business details'),
+          _field(_name, 'Business name'),
+          _field(_phone, 'Phone', keyboard: TextInputType.phone),
+          _field(_email, 'Email', keyboard: TextInputType.emailAddress),
+          _field(_address, 'Address'),
+          const SizedBox(height: 10),
+          sectionTitle('Bank details for payment'),
+          _field(_bankName, 'Bank name'),
+          _field(_accountNumber, 'Account number',
+              keyboard: TextInputType.number),
+          _field(_accountName, 'Account name'),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 54,
+            child: ElevatedButton(
+              onPressed: _save,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kGold,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+              child: const Text('Save Profile',
+                  style:
+                      TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          const SizedBox(height: 28),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: kCard,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: kBorder),
+            ),
+            child: Column(
+              children: <Widget>[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.asset(
+                    'assets/icon.png',
+                    width: 64,
+                    height: 64,
+                    errorBuilder: (BuildContext context, Object error,
+                            StackTrace? stack) =>
+                        Container(
+                      width: 64,
+                      height: 64,
+                      color: kGold,
+                      child: const Icon(Icons.receipt_long,
+                          color: Colors.black, size: 32),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('Invoxa by GEM',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                const Text('Version 1.0.0',
+                    style: TextStyle(color: kMuted)),
+                const SizedBox(height: 4),
+                const Text('GEM Graphics & Animation, Lagos',
+                    style: TextStyle(color: kMuted)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Invoice editor (create / edit)
+// ---------------------------------------------------------------------------
+
+class _ItemRow {
+  _ItemRow({String name = '', String qty = '1', String price = ''})
+      : name = TextEditingController(text: name),
+        qty = TextEditingController(text: qty),
+        price = TextEditingController(text: price);
+
+  final TextEditingController name;
+  final TextEditingController qty;
+  final TextEditingController price;
+
+  double get qtyValue => double.tryParse(qty.text.trim()) ?? 0;
+  double get priceValue => double.tryParse(price.text.trim()) ?? 0;
+  double get total => qtyValue * priceValue;
+
+  void dispose() {
+    name.dispose();
+    qty.dispose();
+    price.dispose();
+  }
+}
+
+class InvoiceEditorScreen extends StatefulWidget {
+  const InvoiceEditorScreen({super.key, this.invoice, required this.onSave});
+
+  final Invoice? invoice;
+  final Future<void> Function(Invoice) onSave;
+
+  @override
+  State<InvoiceEditorScreen> createState() => _InvoiceEditorScreenState();
+}
+
+class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
+  late final TextEditingController _customer;
+  late final TextEditingController _phone;
+  late final TextEditingController _notes;
+  late final TextEditingController _discount;
+  late final TextEditingController _vat;
+  late final List<_ItemRow> _rows;
+  late DateTime _date;
+  DateTime? _dueDate;
+  late bool _paid;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final Invoice? inv = widget.invoice;
+    _customer = TextEditingController(text: inv?.customer ?? '');
+    _phone = TextEditingController(text: inv?.phone ?? '');
+    _notes = TextEditingController(text: inv?.notes ?? '');
+    _discount = TextEditingController(
+        text: inv == null || inv.discountPct == 0
+            ? ''
+            : _trimNum(inv.discountPct));
+    _vat = TextEditingController(
+        text: inv == null || inv.vatPct == 0 ? '' : _trimNum(inv.vatPct));
+    _rows = inv == null
+        ? <_ItemRow>[_ItemRow()]
+        : inv.items
+            .map((InvoiceItem i) => _ItemRow(
+                  name: i.name,
+                  qty: _trimNum(i.qty),
+                  price: _trimNum(i.price),
+                ))
+            .toList();
+    if (_rows.isEmpty) _rows.add(_ItemRow());
+    _date = inv?.date ?? DateTime.now();
+    _dueDate = inv?.dueDate;
+    _paid = inv?.paid ?? false;
+  }
+
+  String _trimNum(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  @override
+  void dispose() {
+    _customer.dispose();
+    _phone.dispose();
+    _notes.dispose();
+    _discount.dispose();
+    _vat.dispose();
+    for (final _ItemRow row in _rows) {
+      row.dispose();
+    }
+    super.dispose();
+  }
+
+  double get _subtotal =>
+      _rows.fold<double>(0, (double s, _ItemRow r) => s + r.total);
+  double get _discountPct => double.tryParse(_discount.text.trim()) ?? 0;
+  double get _vatPct => double.tryParse(_vat.text.trim()) ?? 0;
+  double get _discountAmount => _subtotal * _discountPct / 100;
+  double get _vatAmount => (_subtotal - _discountAmount) * _vatPct / 100;
+  double get _total => _subtotal - _discountAmount + _vatAmount;
+
+  Future<void> _pickDate(bool isDue) async {
+    final DateTime initial = isDue ? (_dueDate ?? _date) : _date;
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      builder: (BuildContext context, Widget? child) {
+        return Theme(
+          data: ThemeData(
+            brightness: Brightness.dark,
+            colorScheme: const ColorScheme.dark(
+              primary: kGold,
+              onPrimary: Colors.black,
+              surface: kCard,
+              onSurface: Colors.white,
+            ),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+    );
+    if (picked != null) {
+      setState(() {
+        if (isDue) {
+          _dueDate = picked;
+        } else {
+          _date = picked;
+        }
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    final String customer = _customer.text.trim();
+    final List<InvoiceItem> items = _rows
+        .where((_ItemRow r) => r.name.text.trim().isNotEmpty)
+        .map((_ItemRow r) => InvoiceItem(
+              name: r.name.text.trim(),
+              qty: r.qtyValue <= 0 ? 1 : r.qtyValue,
+              price: r.priceValue,
+            ))
+        .toList();
+
+    String? error;
+    if (customer.isEmpty) {
+      error = 'Enter the customer name.';
+    } else if (items.isEmpty) {
+      error = 'Add at least one item.';
+    } else if (items.any((InvoiceItem i) => i.price <= 0)) {
+      error = 'Every item needs a price above zero.';
+    }
+
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+
+    final Invoice? existing = widget.invoice;
+    final Invoice invoice = Invoice(
+      id: existing?.id ??
+          DateTime.now().millisecondsSinceEpoch.toString(),
+      number: existing?.number ?? '',
+      customer: customer,
+      phone: _phone.text.trim(),
+      date: _date,
+      dueDate: _dueDate,
+      items: items,
+      discountPct: _discountPct,
+      vatPct: _vatPct,
+      notes: _notes.text.trim(),
+      paid: _paid,
+    );
+    await widget.onSave(invoice);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Widget _dateField(String label, DateTime? value, VoidCallback onTap,
+      {VoidCallback? onClear}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+          color: kCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: kBorder),
+        ),
+        child: Row(
+          children: <Widget>[
+            const Icon(Icons.calendar_today_outlined,
+                color: kGold, size: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(label,
+                      style:
+                          const TextStyle(color: kMuted, fontSize: 12)),
+                  Text(value == null ? 'Not set' : fmtDate(value),
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ),
+            if (onClear != null && value != null)
+              GestureDetector(
+                onTap: onClear,
+                child: const Icon(Icons.close, color: kMuted, size: 18),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _totalRow(String label, String value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: <Widget>[
+          Text(label,
+              style: TextStyle(
+                  color: bold ? Colors.white : kMuted,
+                  fontSize: bold ? 17 : 15,
+                  fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+          const Spacer(),
+          Text(value,
+              style: TextStyle(
+                  color: bold ? kGold : Colors.white,
+                  fontSize: bold ? 19 : 15,
+                  fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool editing = widget.invoice != null;
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kBg,
+        elevation: 0,
+        foregroundColor: Colors.white,
+        title: Text(editing ? 'Edit Invoice' : 'Create Invoice',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+        children: <Widget>[
+          TextField(
+            controller: _customer,
+            textCapitalization: TextCapitalization.words,
+            decoration: fieldDecoration('Customer name *'),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            decoration: fieldDecoration('Customer phone (optional)'),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _dateField('Invoice date', _date, () => _pickDate(false)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _dateField(
+                  'Due date',
+                  _dueDate,
+                  () => _pickDate(true),
+                  onClear: () => setState(() => _dueDate = null),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          sectionTitle('Items'),
+          ...List<Widget>.generate(_rows.length, (int index) {
+            final _ItemRow row = _rows[index];
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: kCard,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: kBorder),
+              ),
+              child: Column(
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          controller: row.name,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: fieldDecoration('Item / service')
+                              .copyWith(fillColor: kCardAlt),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      if (_rows.length > 1)
+                        IconButton(
+                          onPressed: () => setState(() {
+                            _rows.removeAt(index).dispose();
+                          }),
+                          icon: const Icon(Icons.delete_outline,
+                              color: Colors.redAccent),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          controller: row.qty,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: fieldDecoration('Qty')
+                              .copyWith(fillColor: kCardAlt),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: row.price,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: fieldDecoration('Unit price ₦')
+                              .copyWith(fillColor: kCardAlt),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            money(row.total),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, color: kGold),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _rows.add(_ItemRow())),
+            icon: const Icon(Icons.add, color: kGold),
+            label: const Text('Add item',
+                style: TextStyle(color: kGold, fontWeight: FontWeight.bold)),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: kGold),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  controller: _discount,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: fieldDecoration('Discount %'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _vat,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: fieldDecoration('VAT %'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: kCard,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: kBorder),
+            ),
+            child: Column(
+              children: <Widget>[
+                _totalRow('Subtotal', money(_subtotal)),
+                if (_discountPct > 0)
+                  _totalRow('Discount', '-${money(_discountAmount)}'),
+                if (_vatPct > 0) _totalRow('VAT', money(_vatAmount)),
+                const Divider(color: kBorder),
+                _totalRow('Total', money(_total), bold: true),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _notes,
+            maxLines: 3,
+            decoration: fieldDecoration('Note (optional)',
+                hint: 'e.g. Payment due within 7 days'),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            decoration: BoxDecoration(
+              color: kCard,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: kBorder),
+            ),
+            child: Row(
+              children: <Widget>[
+                const Text('Already paid?',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                const Spacer(),
+                statusChip(_paid),
+                Switch(
+                  value: _paid,
+                  activeThumbColor: kGreen,
+                  onChanged: (bool v) => setState(() => _paid = v),
+                ),
+              ],
+            ),
+          ),
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: 14),
+            Text(_error!,
+                style: const TextStyle(
+                    color: Colors.redAccent, fontWeight: FontWeight.bold)),
+          ],
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 56,
+            child: ElevatedButton(
+              onPressed: _save,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kGold,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+              child: Text(editing ? 'Save Changes' : 'Save Invoice',
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Invoice detail (receipt preview + actions)
+// ---------------------------------------------------------------------------
+
+class InvoiceDetailScreen extends StatefulWidget {
+  const InvoiceDetailScreen({
+    super.key,
+    required this.invoice,
+    required this.profile,
+    required this.onSave,
+    required this.onDelete,
+    required this.onTogglePaid,
+  });
+
+  final Invoice invoice;
+  final BusinessProfile profile;
+  final Future<void> Function(Invoice) onSave;
+  final Future<void> Function(Invoice) onDelete;
+  final Future<void> Function(Invoice) onTogglePaid;
+
+  @override
+  State<InvoiceDetailScreen> createState() => _InvoiceDetailScreenState();
+}
+
+class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
+  late Invoice _invoice;
+
+  @override
+  void initState() {
+    super.initState();
+    _invoice = widget.invoice;
+  }
+
+  BusinessProfile get _profile => widget.profile;
+
+  String _shareText() {
+    final StringBuffer b = StringBuffer();
+    b.writeln('*INVOICE ${_invoice.number}*');
+    b.writeln(_profile.name);
+    if (_profile.phone.isNotEmpty) b.writeln(_profile.phone);
+    b.writeln('');
+    b.writeln('Billed to: ${_invoice.customer}');
+    b.writeln('Date: ${fmtDate(_invoice.date)}');
+    if (_invoice.dueDate != null) {
+      b.writeln('Due: ${fmtDate(_invoice.dueDate!)}');
+    }
+    b.writeln('--------------------------');
+    for (final InvoiceItem item in _invoice.items) {
+      b.writeln(
+          '${item.name}  x${_num(item.qty)}  —  ${money(item.total)}');
+    }
+    b.writeln('--------------------------');
+    b.writeln('Subtotal: ${money(_invoice.subtotal)}');
+    if (_invoice.discountPct > 0) {
+      b.writeln('Discount: -${money(_invoice.discountAmount)}');
+    }
+    if (_invoice.vatPct > 0) {
+      b.writeln('VAT: ${money(_invoice.vatAmount)}');
+    }
+    b.writeln('*Total: ${money(_invoice.total)}*');
+    b.writeln('Status: ${_invoice.paid ? 'PAID' : 'UNPAID'}');
+    if (_profile.hasBank) {
+      b.writeln('');
+      b.writeln('Payment details:');
+      b.writeln(_profile.bankText);
+    }
+    if (_invoice.notes.isNotEmpty) {
+      b.writeln('');
+      b.writeln(_invoice.notes);
+    }
+    b.writeln('');
+    b.writeln('Powered by Invoxa by GEM');
+    return b.toString();
+  }
+
+  String _num(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  Future<void> _sharePdf() async {
+    final pw.Document doc = pw.Document();
+    const PdfColor gold = PdfColor.fromInt(0xFFE8B33C);
+    const PdfColor dark = PdfColor.fromInt(0xFF101010);
+    const PdfColor grey = PdfColor.fromInt(0xFF666666);
+    const PdfColor lightGrey = PdfColor.fromInt(0xFFF5F5F5);
+
+    pw.Widget row(String label, String value, {bool bold = false}) {
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 6),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: <pw.Widget>[
+            pw.Text(label,
+                style: pw.TextStyle(
+                    fontSize: bold ? 14 : 12,
+                    color: bold ? dark : grey,
+                    fontWeight:
+                        bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+            pw.Text(value,
+                style: pw.TextStyle(
+                    fontSize: bold ? 14 : 12,
+                    color: dark,
+                    fontWeight: pw.FontWeight.bold)),
+          ],
+        ),
+      );
+    }
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(40),
+        build: (pw.Context context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: <pw.Widget>[
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: <pw.Widget>[
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: <pw.Widget>[
+                      pw.Text(_profile.name,
+                          style: pw.TextStyle(
+                              fontSize: 20, fontWeight: pw.FontWeight.bold)),
+                      if (_profile.address.isNotEmpty)
+                        pw.Text(_profile.address,
+                            style: const pw.TextStyle(
+                                fontSize: 11, color: grey)),
+                      if (_profile.phone.isNotEmpty)
+                        pw.Text(_profile.phone,
+                            style: const pw.TextStyle(
+                                fontSize: 11, color: grey)),
+                      if (_profile.email.isNotEmpty)
+                        pw.Text(_profile.email,
+                            style: const pw.TextStyle(
+                                fontSize: 11, color: grey)),
+                    ],
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: <pw.Widget>[
+                      pw.Text('INVOICE',
+                          style: pw.TextStyle(
+                              fontSize: 24,
+                              fontWeight: pw.FontWeight.bold,
+                              color: gold)),
+                      pw.Text(_invoice.number,
+                          style: const pw.TextStyle(fontSize: 12)),
+                      pw.Text('Date: ${fmtDate(_invoice.date)}',
+                          style: const pw.TextStyle(
+                              fontSize: 11, color: grey)),
+                      if (_invoice.dueDate != null)
+                        pw.Text('Due: ${fmtDate(_invoice.dueDate!)}',
+                            style: const pw.TextStyle(
+                                fontSize: 11, color: grey)),
+                    ],
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 24),
+              pw.Text('BILLED TO',
+                  style: pw.TextStyle(
+                      fontSize: 10,
+                      color: grey,
+                      fontWeight: pw.FontWeight.bold)),
+              pw.Text(_invoice.customer,
+                  style: pw.TextStyle(
+                      fontSize: 15, fontWeight: pw.FontWeight.bold)),
+              if (_invoice.phone.isNotEmpty)
+                pw.Text(_invoice.phone,
+                    style: const pw.TextStyle(fontSize: 11, color: grey)),
+              pw.SizedBox(height: 20),
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 8),
+                decoration: const pw.BoxDecoration(color: dark),
+                child: pw.Row(
+                  children: <pw.Widget>[
+                    pw.Expanded(
+                      flex: 5,
+                      child: pw.Text('Item',
+                          style: pw.TextStyle(
+                              color: PdfColors.white,
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 11)),
+                    ),
+                    pw.Expanded(
+                      child: pw.Text('Qty',
+                          style: pw.TextStyle(
+                              color: PdfColors.white,
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 11)),
+                    ),
+                    pw.Expanded(
+                      flex: 2,
+                      child: pw.Text('Price',
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(
+                              color: PdfColors.white,
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 11)),
+                    ),
+                    pw.Expanded(
+                      flex: 2,
+                      child: pw.Text('Amount',
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(
+                              color: PdfColors.white,
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 11)),
+                    ),
+                  ],
+                ),
+              ),
+              ..._invoice.items.map((InvoiceItem item) => pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: const pw.BoxDecoration(
+                      border: pw.Border(
+                        bottom: pw.BorderSide(color: lightGrey),
+                      ),
+                    ),
+                    child: pw.Row(
+                      children: <pw.Widget>[
+                        pw.Expanded(
+                            flex: 5,
+                            child: pw.Text(item.name,
+                                style: const pw.TextStyle(fontSize: 12))),
+                        pw.Expanded(
+                            child: pw.Text(_num(item.qty),
+                                style: const pw.TextStyle(fontSize: 12))),
+                        pw.Expanded(
+                          flex: 2,
+                          child: pw.Text(moneyPdf(item.price),
+                              textAlign: pw.TextAlign.right,
+                              style: const pw.TextStyle(fontSize: 12)),
+                        ),
+                        pw.Expanded(
+                          flex: 2,
+                          child: pw.Text(moneyPdf(item.total),
+                              textAlign: pw.TextAlign.right,
+                              style: pw.TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: pw.FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                  )),
+              pw.SizedBox(height: 16),
+              pw.Row(
+                children: <pw.Widget>[
+                  pw.Spacer(),
+                  pw.SizedBox(
+                    width: 220,
+                    child: pw.Column(
+                      children: <pw.Widget>[
+                        row('Subtotal', moneyPdf(_invoice.subtotal)),
+                        if (_invoice.discountPct > 0)
+                          row('Discount',
+                              '-${moneyPdf(_invoice.discountAmount)}'),
+                        if (_invoice.vatPct > 0)
+                          row('VAT', moneyPdf(_invoice.vatAmount)),
+                        pw.Divider(color: gold, thickness: 1.5),
+                        row('Total', moneyPdf(_invoice.total), bold: true),
+                        row('Status', _invoice.paid ? 'PAID' : 'UNPAID'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (_profile.hasBank) ...<pw.Widget>[
+                pw.SizedBox(height: 20),
+                pw.Container(
+                  width: double.infinity,
+                  padding: const pw.EdgeInsets.all(14),
+                  decoration: pw.BoxDecoration(
+                    color: lightGrey,
+                    borderRadius: pw.BorderRadius.circular(10),
+                    border: pw.Border.all(color: gold),
+                  ),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: <pw.Widget>[
+                      pw.Text('Payment details',
+                          style: pw.TextStyle(
+                              fontWeight: pw.FontWeight.bold, fontSize: 12)),
+                      pw.SizedBox(height: 4),
+                      pw.Text(_profile.bankText,
+                          style: const pw.TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ),
+              ],
+              if (_invoice.notes.isNotEmpty) ...<pw.Widget>[
+                pw.SizedBox(height: 16),
+                pw.Text(_invoice.notes,
+                    style: const pw.TextStyle(fontSize: 11, color: grey)),
+              ],
+              pw.Spacer(),
+              pw.Center(
+                child: pw.Text('Powered by Invoxa by GEM',
+                    style: const pw.TextStyle(fontSize: 10, color: grey)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    await Printing.sharePdf(
+      bytes: await doc.save(),
+      filename: 'Invoice-${_invoice.number}.pdf',
+    );
+  }
+
+  Future<void> _confirmDelete() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        backgroundColor: kCard,
+        title: const Text('Delete invoice?'),
+        content: Text(
+            '${_invoice.number} for ${_invoice.customer} will be deleted permanently.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel', style: TextStyle(color: kMuted)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete',
+                style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.onDelete(_invoice);
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
+  void _edit() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => InvoiceEditorScreen(
+          invoice: _invoice,
+          onSave: (Invoice updated) async {
+            await widget.onSave(updated);
+            if (mounted) setState(() => _invoice = updated);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _receiptRow(String label, String value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: <Widget>[
+          Text(label,
+              style: TextStyle(
+                  color: bold ? Colors.black : Colors.black54,
+                  fontSize: bold ? 17 : 14,
+                  fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+          const Spacer(),
+          Text(value,
+              style: TextStyle(
+                  color: Colors.black,
+                  fontSize: bold ? 18 : 14,
+                  fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Invoice inv = _invoice;
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kBg,
+        elevation: 0,
+        foregroundColor: Colors.white,
+        title: Text(inv.number,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        actions: <Widget>[
+          IconButton(
+            onPressed: _edit,
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          IconButton(
+            onPressed: _confirmDelete,
+            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+        children: <Widget>[
+          // Receipt card
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(_profile.name,
+                              style: const TextStyle(
+                                  color: Colors.black,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold)),
+                          if (_profile.address.isNotEmpty)
+                            Text(_profile.address,
+                                style: const TextStyle(
+                                    color: Colors.black54, fontSize: 12)),
+                          if (_profile.phone.isNotEmpty)
+                            Text(_profile.phone,
+                                style: const TextStyle(
+                                    color: Colors.black54, fontSize: 12)),
+                          if (_profile.email.isNotEmpty)
+                            Text(_profile.email,
+                                style: const TextStyle(
+                                    color: Colors.black54, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        const Text('INVOICE',
+                            style: TextStyle(
+                                color: kGold,
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold)),
+                        Text(inv.number,
+                            style: const TextStyle(
+                                color: Colors.black,
+                                fontWeight: FontWeight.bold)),
+                        Text(fmtDate(inv.date),
+                            style: const TextStyle(
+                                color: Colors.black54, fontSize: 12)),
+                        if (inv.dueDate != null)
+                          Text('Due ${fmtDate(inv.dueDate!)}',
+                              style: const TextStyle(
+                                  color: Colors.black54, fontSize: 12)),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                const Text('BILLED TO',
+                    style: TextStyle(
+                        color: Colors.black45,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1)),
+                Text(inv.customer,
+                    style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold)),
+                if (inv.phone.isNotEmpty)
+                  Text(inv.phone,
+                      style: const TextStyle(
+                          color: Colors.black54, fontSize: 12)),
+                const SizedBox(height: 16),
+                const Divider(color: kGold, thickness: 2),
+                ...inv.items.map((InvoiceItem item) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            flex: 5,
+                            child: Text(item.name,
+                                style: const TextStyle(
+                                    color: Colors.black, fontSize: 14)),
+                          ),
+                          Expanded(
+                            child: Text('x${_num(item.qty)}',
+                                style: const TextStyle(
+                                    color: Colors.black54, fontSize: 13)),
+                          ),
+                          Expanded(
+                            flex: 3,
+                            child: Text(money(item.price),
+                                textAlign: TextAlign.right,
+                                style: const TextStyle(
+                                    color: Colors.black54, fontSize: 13)),
+                          ),
+                          Expanded(
+                            flex: 3,
+                            child: Text(money(item.total),
+                                textAlign: TextAlign.right,
+                                style: const TextStyle(
+                                    color: Colors.black,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    )),
+                const Divider(color: Colors.black12),
+                _receiptRow('Subtotal', money(inv.subtotal)),
+                if (inv.discountPct > 0)
+                  _receiptRow('Discount', '-${money(inv.discountAmount)}'),
+                if (inv.vatPct > 0)
+                  _receiptRow('VAT', money(inv.vatAmount)),
+                _receiptRow('Total', money(inv.total), bold: true),
+                const SizedBox(height: 6),
+                Row(
+                  children: <Widget>[
+                    const Text('Status',
+                        style: TextStyle(color: Colors.black54)),
+                    const Spacer(),
+                    statusChip(inv.paid),
+                  ],
+                ),
+                if (_profile.hasBank) ...<Widget>[
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7F3E8),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: kGold),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text('Payment details',
+                            style: TextStyle(
+                                color: Colors.black,
+                                fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Text(_profile.bankText,
+                            style: const TextStyle(
+                                color: Colors.black87, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                ],
+                if (inv.notes.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 14),
+                  Text(inv.notes,
+                      style: const TextStyle(
+                          color: Colors.black54, fontSize: 13)),
+                ],
+                const SizedBox(height: 20),
+                const Center(
+                  child: Text('Powered by Invoxa by GEM',
+                      style:
+                          TextStyle(color: Colors.black38, fontSize: 11)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 56,
+            child: ElevatedButton.icon(
+              onPressed: _sharePdf,
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Share PDF',
+                  style:
+                      TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kGold,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => Share.share(_shareText(),
+                      subject: 'Invoice ${inv.number}'),
+                  icon: const Icon(Icons.share_outlined, color: kGold),
+                  label: const Text('Share text',
+                      style: TextStyle(color: Colors.white)),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: kBorder),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _profile.hasBank
+                      ? () async {
+                          await Clipboard.setData(
+                              ClipboardData(text: _profile.bankText));
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('Bank details copied')),
+                            );
+                          }
+                        }
+                      : null,
+                  icon: const Icon(Icons.copy_outlined, color: kGold),
+                  label: const Text('Copy bank',
+                      style: TextStyle(color: Colors.white)),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: kBorder),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: () async {
+                await widget.onTogglePaid(inv);
+                if (mounted) setState(() {});
+              },
+              icon: Icon(inv.paid
+                  ? Icons.undo_outlined
+                  : Icons.check_circle_outline),
+              label: Text(inv.paid ? 'Mark as Unpaid' : 'Mark as Paid',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: inv.paid ? kCardAlt : kGreen,
+                foregroundColor: inv.paid ? Colors.white : Colors.black,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
