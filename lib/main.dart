@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -942,8 +941,8 @@ class HomeTab extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           if (recent.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
               child: Text(
                 'No invoices yet.\nTap New Invoice to create your first one.',
                 textAlign: TextAlign.center,
@@ -1025,8 +1024,8 @@ class _InvoicesTabState extends State<InvoicesTab> {
           ),
           const SizedBox(height: 18),
           if (filtered.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
               child: Text(
                 'Nothing here yet.',
                 textAlign: TextAlign.center,
