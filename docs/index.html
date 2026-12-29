@@ -4,134 +4,193 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Invoxa by GEM — Invoices that get you paid</title>
-<meta name="description" content="Invoxa is a free invoice app for Nigerian small businesses. Create invoices in seconds, track Paid and Unpaid, share PDF receipts on WhatsApp, works offline. Download the Android APK.">
-<meta name="theme-color" content="#101010">
+<meta name="description" content="Invoxa is a free invoice app for Nigerian small businesses. Create invoices in seconds, track Paid and Unpaid, switch between businesses, share PDF receipts on WhatsApp, works offline. Download the Android APK.">
+<meta name="theme-color" content="#0a0a0a">
+<meta property="og:title" content="Invoxa by GEM — Invoices that get you paid">
+<meta property="og:description" content="Free invoice app for Nigerian small businesses. Paid/Unpaid tracking, PDF on WhatsApp, works offline.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://greatmondayekele-prog.github.io/invoxa/">
 <style>
-  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html{scroll-behavior:smooth}
-  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:#101010;color:#fff;line-height:1.55}
-  a{text-decoration:none}
-  .wrap{max-width:1120px;margin:0 auto;padding:0 22px}
-  .gold{color:#E8B33C}
-  /* Nav */
-  header{position:sticky;top:0;z-index:50;background:#101010;border-bottom:1px solid #262626}
-  .nav{display:flex;align-items:center;gap:26px;height:68px}
-  .brand{display:flex;align-items:center;gap:10px;color:#fff;font-size:23px;font-weight:800;letter-spacing:-.4px}
-  .brand svg{width:38px;height:38px}
-  .brand small{color:#E8B33C;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
-  .links{display:flex;gap:24px;margin-left:auto}
-  .links a{color:#cfcfcf;font-size:15px;font-weight:600}
-  .links a:hover{color:#E8B33C}
-  .btn{display:inline-block;background:#E8B33C;color:#101010;font-weight:800;border-radius:14px;padding:13px 24px;font-size:16px}
-  .btn:active{background:#d9a52f}
-  .btn-ghost{display:inline-block;border:2px solid #E8B33C;color:#E8B33C;font-weight:800;border-radius:14px;padding:12px 24px;font-size:16px}
-  .nav .btn{padding:10px 20px}
-  /* Hero */
-  .hero{padding:64px 0 56px}
-  .hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center}
-  .eyebrow{color:#E8B33C;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;font-size:13px;margin-bottom:16px}
-  h1{font-size:54px;line-height:1.08;font-weight:800;letter-spacing:-1px;margin-bottom:18px}
-  .sub{color:#b8b8b8;font-size:18px;max-width:520px;margin-bottom:30px}
-  .cta-row{display:flex;gap:14px;flex-wrap:wrap}
-  .cta-row .btn{font-size:18px;padding:17px 30px;border-radius:16px}
-  .cta-row .btn-ghost{font-size:17px;padding:16px 28px;border-radius:16px}
-  .note{color:#8a8a8a;font-size:14px;margin-top:14px}
-  /* Phone mockup */
-  .phone{width:290px;max-width:86vw;margin:0 auto;background:#000;border:3px solid #333;border-radius:42px;padding:12px}
-  .screen{background:#141414;border-radius:32px;padding:20px 16px 16px;min-height:520px}
-  .p-head{display:flex;align-items:center;gap:8px;font-weight:800;font-size:19px;margin-bottom:4px}
-  .p-head svg{width:26px;height:26px}
-  .p-hi{color:#9a9a9a;font-size:13px;margin-bottom:16px}
-  .p-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
-  .p-stat{background:#1e1e1e;border:1px solid #2c2c2c;border-radius:16px;padding:13px}
-  .p-stat .lbl{font-size:12px;color:#9a9a9a}
-  .p-stat .amt{font-size:19px;font-weight:800;margin-top:2px}
-  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
-  .dot.g{background:#3ecf6e}.dot.y{background:#E8B33C}
-  .p-sec{font-weight:800;font-size:15px;margin:4px 0 10px}
-  .p-row{display:flex;align-items:center;gap:10px;background:#1e1e1e;border:1px solid #2c2c2c;border-radius:16px;padding:11px 12px;margin-bottom:9px}
-  .ava{flex:0 0 auto;width:36px;height:36px;border-radius:50%;background:#E8B33C;color:#101010;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
-  .ava.alt{background:#3a3a3a;color:#E8B33C}
-  .p-row .who{font-weight:700;font-size:14px}
-  .p-row .meta{color:#8a8a8a;font-size:12px}
-  .p-row .right{margin-left:auto;text-align:right}
-  .p-row .money{font-weight:800;font-size:14px}
-  .chip{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.6px;padding:3px 8px;border-radius:99px;margin-top:3px}
-  .chip.paid{background:#173d24;color:#3ecf6e}
-  .chip.unpaid{background:#3d2f0e;color:#E8B33C}
-  .p-new{display:block;text-align:center;background:#E8B33C;color:#101010;font-weight:800;border-radius:14px;padding:14px;margin-top:14px;font-size:15px}
-  .p-nav{display:flex;justify-content:space-around;color:#777;font-size:11px;font-weight:700;margin-top:16px;padding-top:12px;border-top:1px solid #262626}
-  .p-nav .on{color:#E8B33C}
-  /* Sections */
-  section{padding:64px 0}
-  section.alt{background:#141414;border-top:1px solid #222;border-bottom:1px solid #222}
-  h2{font-size:36px;font-weight:800;letter-spacing:-.6px;margin-bottom:12px}
-  .lead{color:#b8b8b8;font-size:17px;max-width:640px;margin-bottom:38px}
-  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-  .card{background:#1a1a1a;border:1px solid #2a2a2a;border-radius:20px;padding:26px 24px}
-  .icon{width:48px;height:48px;border-radius:14px;background:#E8B33C;color:#101010;font-size:23px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-bottom:16px}
-  .card h3{font-size:18px;font-weight:800;margin-bottom:8px}
-  .card p{color:#b0b0b0;font-size:15px}
-  .step-num{width:44px;height:44px;border-radius:50%;border:2px solid #E8B33C;color:#E8B33C;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;margin-bottom:16px}
-  /* Screenshots */
-  .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
-  .shot{text-align:center}
-  .shot .phone{width:260px}
-  .shot .screen{min-height:470px;text-align:left}
-  .shot h3{margin-top:18px;font-size:17px;font-weight:800}
-  .shot p{color:#9a9a9a;font-size:14px;margin-top:4px}
-  .field{background:#1e1e1e;border:1px solid #2c2c2c;border-radius:13px;padding:11px 13px;margin-bottom:10px;font-size:14px}
-  .field .fl{color:#8a8a8a;font-size:11px;text-transform:uppercase;letter-spacing:1px}
-  .field .fv{font-weight:700;margin-top:1px}
-  .tot{display:flex;justify-content:space-between;font-size:14px;color:#b0b0b0;padding:5px 2px}
-  .tot.big{font-size:18px;font-weight:800;color:#fff;border-top:1px solid #2c2c2c;margin-top:6px;padding-top:11px}
-  .tot.big span:last-child{color:#E8B33C}
-  .receipt{background:#fff;color:#161616;border-radius:18px;padding:18px 16px}
-  .receipt .r-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
-  .receipt .r-biz{font-weight:800;font-size:16px}
-  .receipt .r-inv{text-align:right;font-size:12px;color:#666}
-  .receipt .r-inv b{display:block;color:#b8860b;font-size:15px}
-  .receipt table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
-  .receipt td{padding:6px 0;border-top:1px solid #e8e8e8}
-  .receipt td:last-child{text-align:right;font-weight:700}
-  .receipt .r-tot{display:flex;justify-content:space-between;font-weight:800;font-size:16px;border-top:2px solid #161616;padding-top:9px;margin-top:4px}
-  .receipt .r-bank{background:#f2f2f2;border-radius:11px;padding:10px 12px;font-size:12px;color:#444;margin-top:12px}
-  .receipt .r-foot{text-align:center;color:#999;font-size:11px;margin-top:12px}
-  /* Pricing */
-  .price-card{max-width:560px;margin:0 auto;text-align:center;background:#1a1a1a;border:2px solid #E8B33C;border-radius:24px;padding:40px 32px}
-  .price-card .amount{font-size:44px;font-weight:800;margin:8px 0 4px}
-  .price-card ul{list-style:none;text-align:left;margin:24px auto 28px;max-width:380px}
-  .price-card li{padding:8px 0;color:#e6e6e6;font-size:16px;border-top:1px solid #262626}
-  .price-card li:first-child{border-top:none}
-  .tick{color:#E8B33C;font-weight:800;margin-right:10px}
-  /* FAQ */
-  .faq{max-width:760px;margin:0 auto}
-  details{background:#1a1a1a;border:1px solid #2a2a2a;border-radius:16px;padding:18px 22px;margin-bottom:12px}
-  summary{font-weight:800;font-size:16px;cursor:pointer;list-style:none}
-  summary::-webkit-details-marker{display:none}
-  summary::after{content:"+";float:right;color:#E8B33C;font-size:20px;line-height:1}
-  details[open] summary::after{content:"–"}
-  details p{color:#b0b0b0;font-size:15px;margin-top:10px}
-  /* Final CTA + footer */
-  .final{text-align:center;padding:76px 0}
-  .final h2{font-size:42px}
-  .final .lead{margin:0 auto 32px}
-  footer{border-top:1px solid #262626;padding:38px 0 44px;color:#8a8a8a;font-size:14px}
-  .foot{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
-  .foot a{color:#E8B33C;font-weight:700}
-  .foot .sp{margin-left:auto}
-  @media(max-width:900px){
-    .links{display:none}
-    .hero-grid{grid-template-columns:1fr;gap:40px}
-    h1{font-size:42px}
-    .grid3,.shots{grid-template-columns:1fr}
-    .card{max-width:560px;margin:0 auto;width:100%}
-    section{padding:50px 0}
-    h2{font-size:30px}.final h2{font-size:34px}
-  }
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:#0a0a0a;color:#fff;line-height:1.55;overflow-x:hidden}
+a{text-decoration:none}
+.wrap{max-width:1140px;margin:0 auto;padding:0 22px;position:relative;z-index:2}
+.gold{color:#E8B33C}
+/* gold dust */
+#dust{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.55}
+.glow{position:absolute;border-radius:50%;filter:blur(90px);pointer-events:none;z-index:0}
+.glow-a{width:520px;height:520px;background:rgba(232,179,60,.16);top:-180px;right:-140px}
+.glow-b{width:420px;height:420px;background:rgba(232,179,60,.09);bottom:-160px;left:-160px}
+/* nav */
+header{position:sticky;top:0;z-index:50;background:rgba(10,10,10,.86);backdrop-filter:blur(14px);border-bottom:1px solid #232323}
+.nav{display:flex;align-items:center;gap:26px;height:68px}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;font-size:23px;font-weight:800;letter-spacing:-.4px}
+.brand svg{width:38px;height:38px}
+.brand small{color:#E8B33C;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+.links{display:flex;gap:24px;margin-left:auto}
+.links a{color:#cfcfcf;font-size:15px;font-weight:600}
+.links a:hover{color:#E8B33C}
+.btn{display:inline-block;background:#E8B33C;color:#101010;font-weight:800;border-radius:99px;padding:13px 26px;font-size:16px;box-shadow:0 8px 30px rgba(232,179,60,.28);transition:transform .18s,box-shadow .18s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 14px 38px rgba(232,179,60,.38)}
+.btn-ghost{display:inline-block;border:1.5px solid #3a3a3a;color:#fff;font-weight:700;border-radius:99px;padding:12px 26px;font-size:16px;background:rgba(255,255,255,.03)}
+.btn-ghost:hover{border-color:#E8B33C;color:#E8B33C}
+.nav .btn{padding:10px 22px;margin-left:auto}
+.links+.btn{margin-left:0}
+/* hero */
+.hero{padding:78px 0 70px;position:relative}
+.hero-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:52px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid #333;background:#141414;border-radius:99px;padding:7px 15px;font-size:13px;font-weight:700;color:#ddd;margin-bottom:22px}
+.pill i{width:8px;height:8px;border-radius:50%;background:#3ecf6e;display:inline-block;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(62,207,110,.5)}50%{box-shadow:0 0 0 7px rgba(62,207,110,0)}}
+h1{font-size:60px;line-height:1.04;font-weight:850;letter-spacing:-1.6px;margin-bottom:20px}
+h1 .shine{background:linear-gradient(100deg,#E8B33C 20%,#ffe9ad 40%,#E8B33C 60%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 4.5s linear infinite}
+@keyframes shine{to{background-position:-200% 0}}
+.sub{color:#b8b8b8;font-size:18px;max-width:540px;margin-bottom:32px}
+.cta-row{display:flex;gap:14px;flex-wrap:wrap}
+.cta-row .btn{font-size:18px;padding:17px 34px}
+.cta-row .btn-ghost{font-size:17px;padding:16px 30px}
+.note{color:#8a8a8a;font-size:14px;margin-top:16px}
+.stats{display:flex;gap:36px;margin-top:40px;flex-wrap:wrap}
+.stat b{display:block;font-size:26px;letter-spacing:-.5px}
+.stat span{color:#8a8a8a;font-size:13px;font-weight:600}
+/* phone — compact v1.0.8 UI */
+.phone-wrap{position:relative;width:300px;max-width:88vw;margin:0 auto;animation:float 6s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-.4deg)}50%{transform:translateY(-14px) rotate(.4deg)}}
+.phone-wrap::before{content:"";position:absolute;inset:-40px -30px;background:radial-gradient(closest-side,rgba(232,179,60,.24),transparent);z-index:-1}
+.phone{background:#000;border:3px solid #2e2e2e;border-radius:44px;padding:11px;box-shadow:0 40px 80px rgba(0,0,0,.65)}
+.screen{background:#111;border-radius:34px;padding:18px 15px 14px;min-height:540px;overflow:hidden}
+.notch{width:96px;height:22px;background:#000;border-radius:99px;margin:0 auto 14px}
+.p-top{display:flex;align-items:center;gap:8px}
+.p-top svg{width:24px;height:24px}
+.p-biz{font-weight:800;font-size:15px}
+.p-biz em{font-style:normal;color:#E8B33C}
+.p-switch{margin-left:auto;font-size:11px;font-weight:700;color:#E8B33C;border:1px solid #3a2f12;background:#1c1607;border-radius:99px;padding:4px 10px}
+.p-lbl{color:#8a8a8a;font-size:12px;margin-top:18px}
+.p-total{font-size:32px;font-weight:850;letter-spacing:-1px}
+.p-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.p-paid{background:#E8B33C;color:#141005;border-radius:16px;padding:13px}
+.p-due{background:#1b1b1b;border:1px solid #2b2b2b;border-radius:16px;padding:13px}
+.p-cards .l{font-size:11px;font-weight:700;opacity:.75;text-transform:uppercase;letter-spacing:.8px}
+.p-cards .a{font-size:18px;font-weight:850;margin-top:2px}
+.p-sec{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14px;margin:6px 0 10px}
+.p-sec span{color:#E8B33C;font-size:12px;font-weight:700}
+.p-row{display:flex;align-items:center;gap:10px;background:#181818;border:1px solid #262626;border-radius:15px;padding:10px 11px;margin-bottom:8px}
+.tile{flex:0 0 auto;width:34px;height:34px;border-radius:10px;background:#241b06;color:#E8B33C;display:flex;align-items:center;justify-content:center;font-size:16px}
+.p-row .who{font-weight:700;font-size:13px}
+.p-row .meta{color:#8a8a8a;font-size:11px}
+.p-row .right{margin-left:auto;text-align:right}
+.p-row .money{font-weight:800;font-size:13px}
+.chip{display:inline-block;font-size:9px;font-weight:800;letter-spacing:.7px;padding:2px 8px;border-radius:99px;margin-top:3px;border:1px solid}
+.chip.paid{color:#3ecf6e;border-color:#1e4a2c;background:#0f2416}
+.chip.due{color:#E8B33C;border-color:#4a3a10;background:#241b06}
+.star{color:#E8B33C;font-size:13px;margin-left:2px}
+.p-new{display:block;text-align:center;background:#E8B33C;color:#141005;font-weight:850;border-radius:99px;padding:14px;margin-top:13px;font-size:15px}
+.p-nav{display:flex;justify-content:space-around;color:#777;font-size:11px;font-weight:700;margin-top:15px;padding-top:12px;border-top:1px solid #232323}
+.p-nav .on{color:#E8B33C}
+.badge-float{position:absolute;background:#161616;border:1px solid #2e2e2e;border-radius:16px;padding:11px 15px;font-size:13px;font-weight:800;box-shadow:0 18px 40px rgba(0,0,0,.55);z-index:3}
+.badge-float small{display:block;color:#8a8a8a;font-weight:600;font-size:11px}
+.bf1{top:64px;left:-86px;animation:float 5s ease-in-out infinite}
+.bf2{bottom:96px;right:-78px;animation:float 7s ease-in-out infinite reverse}
+/* marquee */
+.marquee{border-top:1px solid #222;border-bottom:1px solid #222;background:#0e0e0e;padding:18px 0;overflow:hidden;white-space:nowrap;position:relative;z-index:2}
+.marquee-track{display:inline-block;animation:scroll 26s linear infinite}
+.marquee span{font-size:17px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#555;margin:0 26px}
+.marquee span b{color:#E8B33C}
+@keyframes scroll{to{transform:translateX(-50%)}}
+/* sections */
+section{padding:76px 0;position:relative}
+section.alt{background:#0e0e0e;border-top:1px solid #1f1f1f;border-bottom:1px solid #1f1f1f}
+.eyebrow{color:#E8B33C;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;font-size:13px;margin-bottom:14px}
+h2{font-size:40px;font-weight:850;letter-spacing:-1px;line-height:1.12;margin-bottom:14px}
+.lead{color:#b0b0b0;font-size:17px;max-width:660px;margin-bottom:42px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:linear-gradient(180deg,#171717,#121212);border:1px solid #262626;border-radius:22px;padding:28px 25px;transition:transform .2s,border-color .2s}
+.card:hover{transform:translateY(-5px);border-color:#4a3a10}
+.icon{width:50px;height:50px;border-radius:15px;background:#E8B33C;color:#141005;font-size:23px;font-weight:850;display:flex;align-items:center;justify-content:center;margin-bottom:17px;box-shadow:0 10px 24px rgba(232,179,60,.25)}
+.card h3{font-size:18px;font-weight:800;margin-bottom:8px}
+.card p{color:#a8a8a8;font-size:15px}
+.step-num{width:46px;height:46px;border-radius:50%;border:2px solid #E8B33C;color:#E8B33C;font-weight:850;font-size:18px;display:flex;align-items:center;justify-content:center;margin-bottom:17px;background:#1c1607}
+/* split feature */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:54px;align-items:center}
+.biz-list{display:grid;gap:12px;margin-top:8px}
+.biz{display:flex;align-items:center;gap:14px;background:#151515;border:1px solid #262626;border-radius:18px;padding:16px 18px}
+.biz.active{border-color:#E8B33C;background:#1a1508}
+.biz .ava{width:44px;height:44px;border-radius:13px;background:#E8B33C;color:#141005;font-weight:850;display:flex;align-items:center;justify-content:center}
+.biz .ava.alt{background:#2a2a2a;color:#E8B33C}
+.biz b{font-size:16px}
+.biz small{display:block;color:#8a8a8a;font-size:13px}
+.biz .tag{margin-left:auto;font-size:11px;font-weight:800;color:#141005;background:#E8B33C;border-radius:99px;padding:4px 11px}
+.biz .tag.ghost{background:none;border:1px solid #3a3a3a;color:#aaa}
+.dots{display:flex;gap:12px;margin:22px 0 8px;flex-wrap:wrap}
+.dotc{width:42px;height:42px;border-radius:50%;border:3px solid #262626;cursor:pointer;transition:transform .15s}
+.dotc:hover{transform:scale(1.15)}
+.dotc.sel{border-color:#fff}
+/* screenshots */
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:30px}
+.shot{text-align:center}
+.shot .phone-wrap{width:262px;animation:none}
+.shot .screen{min-height:480px;text-align:left}
+.shot h3{margin-top:20px;font-size:17px;font-weight:800}
+.shot p{color:#9a9a9a;font-size:14px;margin-top:4px}
+.field{background:#181818;border:1px solid #262626;border-radius:13px;padding:11px 13px;margin-bottom:10px;font-size:14px}
+.field .fl{color:#8a8a8a;font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.field .fv{font-weight:700;margin-top:1px}
+.tot{display:flex;justify-content:space-between;font-size:14px;color:#b0b0b0;padding:5px 2px}
+.tot.big{font-size:18px;font-weight:850;color:#fff;border-top:1px solid #2c2c2c;margin-top:6px;padding-top:11px}
+.tot.big span:last-child{color:#E8B33C}
+.receipt{background:#fff;color:#161616;border-radius:18px;padding:18px 16px}
+.receipt .r-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.receipt .r-biz{font-weight:850;font-size:16px}
+.receipt .r-inv{text-align:right;font-size:12px;color:#666}
+.receipt .r-inv b{display:block;color:#b8860b;font-size:15px}
+.receipt table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+.receipt td{padding:6px 0;border-top:1px solid #e8e8e8}
+.receipt td:last-child{text-align:right;font-weight:700}
+.receipt .r-tot{display:flex;justify-content:space-between;font-weight:850;font-size:16px;border-top:2px solid #161616;padding-top:9px;margin-top:4px}
+.receipt .r-bank{background:#f2f2f2;border-radius:11px;padding:10px 12px;font-size:12px;color:#444;margin-top:12px}
+.receipt .r-foot{text-align:center;color:#999;font-size:11px;margin-top:12px}
+/* pricing / faq / final */
+.price-card{max-width:580px;margin:0 auto;text-align:center;background:linear-gradient(180deg,#1a1608,#121212);border:1.5px solid #E8B33C;border-radius:28px;padding:44px 34px;box-shadow:0 30px 70px rgba(232,179,60,.12)}
+.price-card .amount{font-size:48px;font-weight:850;letter-spacing:-1px;margin:8px 0 4px}
+.price-card ul{list-style:none;text-align:left;margin:26px auto 30px;max-width:400px}
+.price-card li{padding:9px 0;color:#e6e6e6;font-size:16px;border-top:1px solid #2a2a2a}
+.price-card li:first-child{border-top:none}
+.tick{color:#E8B33C;font-weight:850;margin-right:10px}
+.faq{max-width:780px;margin:0 auto}
+details{background:#141414;border:1px solid #262626;border-radius:17px;padding:19px 23px;margin-bottom:12px}
+details[open]{border-color:#4a3a10}
+summary{font-weight:800;font-size:16px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";float:right;color:#E8B33C;font-size:21px;line-height:1}
+details[open] summary::after{content:"–"}
+details p{color:#a8a8a8;font-size:15px;margin-top:10px}
+.final{text-align:center;padding:96px 0;position:relative;overflow:hidden}
+.final h2{font-size:50px}
+.final .lead{margin:0 auto 34px}
+footer{border-top:1px solid #222;padding:40px 0 46px;color:#8a8a8a;font-size:14px;position:relative;z-index:2;background:#0a0a0a}
+.foot{display:flex;gap:22px;flex-wrap:wrap;align-items:center}
+.foot a{color:#E8B33C;font-weight:700}
+.foot .sp{margin-left:auto}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+@media(max-width:980px){.bf1{left:-8px}.bf2{right:-8px}}
+@media(max-width:900px){
+.links{display:none}
+.hero{padding:52px 0 60px}
+.hero-grid,.split{grid-template-columns:1fr;gap:48px}
+h1{font-size:43px}
+.grid3,.shots{grid-template-columns:1fr}
+.card{max-width:560px;margin:0 auto;width:100%}
+section{padding:56px 0}
+h2{font-size:32px}.final h2{font-size:37px}
+.stats{gap:26px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
 </style>
 </head>
 <body>
+<canvas id="dust" aria-hidden="true"></canvas>
 
 <header>
   <div class="wrap nav">
@@ -141,98 +200,143 @@
     </a>
     <nav class="links">
       <a href="#features">Features</a>
+      <a href="#businesses">Businesses</a>
       <a href="#how">How it works</a>
       <a href="#pricing">Pricing</a>
       <a href="#faq">FAQ</a>
     </nav>
-    <a class="btn" style="margin-left:auto" href="https://github.com/greatmondayekele-prog/invoxa/releases/download/v1.0.8/Invoxa.apk">Download</a>
+    <a class="btn" href="https://github.com/greatmondayekele-prog/invoxa/releases/download/v1.0.8/Invoxa.apk">Download</a>
   </div>
 </header>
 
 <div class="hero" id="top">
+  <div class="glow glow-a"></div><div class="glow glow-b"></div>
   <div class="wrap hero-grid">
     <div>
-      <p class="eyebrow">Invoice app for small businesses</p>
-      <h1>Invoices that <span class="gold">get you paid.</span></h1>
+      <span class="pill"><i></i> New look + switch between businesses · v1.0.8</span>
+      <h1>Invoices that <span class="shine">get you paid.</span></h1>
       <p class="sub">Invoxa is made for Nigerian small businesses — shops, salons, freelancers, caterers, designers. Create a clean invoice in seconds, send it on WhatsApp, and always know who has paid and who still owes you.</p>
       <div class="cta-row">
         <a class="btn" href="https://github.com/greatmondayekele-prog/invoxa/releases/download/v1.0.8/Invoxa.apk">⬇ Download APK</a>
         <a class="btn-ghost" href="https://wa.me/2348068648958">Chat on WhatsApp</a>
       </div>
-      <p class="note">Android &bull; Free to download &bull; Works offline</p>
+      <p class="note">Android &bull; Free to download &bull; Works offline &bull; Updates pop up in the app</p>
+      <div class="stats">
+        <div class="stat"><b>₦0</b><span>to download</span></div>
+        <div class="stat"><b>Seconds</b><span>per invoice</span></div>
+        <div class="stat"><b>Offline</b><span>no data needed</span></div>
+        <div class="stat"><b>7</b><span>accent themes</span></div>
+      </div>
     </div>
-    <div class="phone" aria-hidden="true">
-      <div class="screen">
-        <div class="p-head">
+    <div class="phone-wrap" aria-hidden="true">
+      <div class="badge-float bf1">✓ Payment received<small>INV-0007 · ₦75,000</small></div>
+      <div class="badge-float bf2">➤ PDF sent<small>on WhatsApp</small></div>
+      <div class="phone"><div class="screen">
+        <div class="notch"></div>
+        <div class="p-top">
           <svg viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="24" fill="#1a1a1a"/><path d="M28 20 h44 a6 6 0 0 1 6 6 v46 l-6.5-6 -6.5 6 -6.5-6 -6.5 6 -6.5-6 -6.5 6 -6.5-6 -6.5 6 V26 a6 6 0 0 1 6-6 z" fill="#E8B33C"/><path d="M38 34 h9 v18 l15-16 h9 L50 58 a6 6 0 0 1-9-1.5 V41 h-3 z" fill="#101010"/></svg>
-          Invoxa
+          <span class="p-biz">Your Business <em>⌄</em></span>
+          <span class="p-switch">⇄ Switch</span>
         </div>
-        <p class="p-hi">Let's track your payments.</p>
-        <div class="p-stats">
-          <div class="p-stat"><div class="lbl"><span class="dot g"></span>Paid</div><div class="amt">₦350,000</div></div>
-          <div class="p-stat"><div class="lbl"><span class="dot y"></span>Outstanding</div><div class="amt">₦125,000</div></div>
+        <p class="p-lbl">Total invoiced</p>
+        <div class="p-total">₦475,000</div>
+        <div class="p-cards">
+          <div class="p-paid"><div class="l">Paid</div><div class="a">₦350,000</div></div>
+          <div class="p-due"><div class="l">Outstanding</div><div class="a">₦125,000</div></div>
         </div>
-        <p class="p-sec">Recent Invoices</p>
-        <div class="p-row"><span class="ava">AF</span><span><span class="who">Ada Fabrics</span><br><span class="meta">INV-0007</span></span><span class="right"><span class="money">₦75,000</span><br><span class="chip paid">PAID</span></span></div>
-        <div class="p-row"><span class="ava alt">CL</span><span><span class="who">Chukwu Logistics</span><br><span class="meta">INV-0006</span></span><span class="right"><span class="money">₦120,000</span><br><span class="chip unpaid">UNPAID</span></span></div>
-        <div class="p-row"><span class="ava">BF</span><span><span class="who">Bella Foods</span><br><span class="meta">INV-0005</span></span><span class="right"><span class="money">₦48,500</span><br><span class="chip paid">PAID</span></span></div>
+        <p class="p-sec">Recent Invoices <span>See all</span></p>
+        <div class="p-row"><span class="tile">🧾</span><span><span class="who">Ada Fabrics</span><br><span class="meta">INV-0007</span></span><span class="right"><span class="money">₦75,000</span><br><span class="chip paid">PAID</span></span><span class="star">★</span></div>
+        <div class="p-row"><span class="tile">🧾</span><span><span class="who">Chukwu Logistics</span><br><span class="meta">INV-0006</span></span><span class="right"><span class="money">₦120,000</span><br><span class="chip due">DUE</span></span></div>
+        <div class="p-row"><span class="tile">🧾</span><span><span class="who">Bella Foods</span><br><span class="meta">INV-0005</span></span><span class="right"><span class="money">₦48,500</span><br><span class="chip paid">PAID</span></span></div>
         <span class="p-new">+ New Invoice</span>
         <div class="p-nav"><span class="on">Home</span><span>Invoices</span><span>Reports</span><span>Profile</span></div>
-      </div>
+      </div></div>
     </div>
   </div>
 </div>
 
+<div class="marquee" aria-hidden="true"><div class="marquee-track" id="mq">
+  <span>Shops <b>✦</b></span><span>Salons <b>✦</b></span><span>Freelancers <b>✦</b></span><span>Caterers <b>✦</b></span><span>Designers <b>✦</b></span><span>Boutiques <b>✦</b></span><span>Barbers <b>✦</b></span><span>Photographers <b>✦</b></span><span>Bakers <b>✦</b></span><span>Tailors <b>✦</b></span>
+</div></div>
+
 <section class="alt" id="features">
   <div class="wrap">
-    <h2>Everything your business needs to bill properly</h2>
-    <p class="lead">No more screenshots of notes, no more “send me your account number again”. One app for the whole job.</p>
+    <p class="eyebrow reveal">Features</p>
+    <h2 class="reveal">Everything your business needs<br>to bill properly</h2>
+    <p class="lead reveal">No more screenshots of notes, no more “send me your account number again”. One app for the whole job.</p>
     <div class="grid3">
-      <div class="card"><div class="icon">⚡</div><h3>Fast invoice creation</h3><p>Add items, quantity and price — Invoxa totals it up in naira, with discount and VAT if you need them.</p></div>
-      <div class="card"><div class="icon">✓</div><h3>Paid / Unpaid tracking</h3><p>Mark invoices Paid or Unpaid and see your outstanding money at a glance on the home screen.</p></div>
-      <div class="card"><div class="icon">➤</div><h3>Share PDF on WhatsApp</h3><p>Send a clean PDF receipt straight to your customer's WhatsApp, or share it as text.</p></div>
-      <div class="card"><div class="icon">▥</div><h3>Reports &amp; top customers</h3><p>Totals, collection rate and your best customers — know exactly how the business is doing.</p></div>
-      <div class="card"><div class="icon">☁</div><h3>Works offline</h3><p>No data? No problem. Your invoices are saved on your phone and the app works anywhere.</p></div>
-      <div class="card"><div class="icon">₦</div><h3>Bank details on every invoice</h3><p>Your bank name, account number and account name print on every invoice, ready for transfer.</p></div>
+      <div class="card reveal"><div class="icon">⚡</div><h3>Fast invoice creation</h3><p>Add items, quantity and price — Invoxa totals it up in naira, with discount and VAT if you need them.</p></div>
+      <div class="card reveal"><div class="icon">✓</div><h3>Paid / Unpaid tracking</h3><p>Mark invoices Paid or Unpaid and see your outstanding money at a glance on the home screen.</p></div>
+      <div class="card reveal"><div class="icon">➤</div><h3>Share PDF on WhatsApp</h3><p>Send a clean PDF receipt straight to your customer's WhatsApp, or share it as text.</p></div>
+      <div class="card reveal"><div class="icon">▥</div><h3>Reports &amp; top customers</h3><p>Totals, collection rate and your best customers — know exactly how the business is doing.</p></div>
+      <div class="card reveal"><div class="icon">★</div><h3>Favorites &amp; search</h3><p>Star important invoices, filter Paid / Unpaid / Favorites, and find any customer in seconds.</p></div>
+      <div class="card reveal"><div class="icon">₦</div><h3>Bank details on every invoice</h3><p>Your bank name, account number, account name and business logo print on every invoice, ready for transfer.</p></div>
     </div>
   </div>
 </section>
 
-<section id="how">
-  <div class="wrap">
-    <h2>How it works</h2>
-    <p class="lead">From download to your first paid invoice in minutes.</p>
-    <div class="grid3">
-      <div class="card"><div class="step-num">1</div><h3>Download &amp; install</h3><p>Tap any Download button on this page. Open the Invoxa.apk file and allow “install unknown apps” if your phone asks.</p></div>
-      <div class="card"><div class="step-num">2</div><h3>Set up your business profile</h3><p>Add your business name, phone, and bank details once — they appear on every invoice you send.</p></div>
-      <div class="card"><div class="step-num">3</div><h3>Create &amp; send invoices</h3><p>Bill a customer, share the PDF on WhatsApp, then mark it Paid when the transfer lands.</p></div>
+<section id="businesses">
+  <div class="glow glow-a"></div>
+  <div class="wrap split">
+    <div class="reveal">
+      <p class="eyebrow">Multiple businesses</p>
+      <h2>Two businesses?<br><span class="gold">One app. Switch in a tap.</span></h2>
+      <p class="lead" style="margin-bottom:18px">Run a shop and a side hustle? Each business gets its own profile, logo, bank details, invoices and numbering — tap your business name and switch. Nothing mixes up.</p>
+      <div class="dots" aria-label="Accent themes">
+        <span class="dotc sel" style="background:#E8B33C" title="Gold"></span>
+        <span class="dotc" style="background:#1FA97A" title="Emerald"></span>
+        <span class="dotc" style="background:#2E6BFF" title="Royal Blue"></span>
+        <span class="dotc" style="background:#8B5CF6" title="Purple"></span>
+        <span class="dotc" style="background:#F43F5E" title="Rose"></span>
+        <span class="dotc" style="background:#14B8A6" title="Teal"></span>
+        <span class="dotc" style="background:#F97316" title="Orange"></span>
+      </div>
+      <p style="color:#8a8a8a;font-size:14px">Dark or light mode + 7 accent colors. Make Invoxa match your brand.</p>
+    </div>
+    <div class="biz-list reveal" aria-hidden="true">
+      <div class="biz active"><span class="ava">YB</span><span><b>Your Business</b><small>12 invoices · ₦475,000 invoiced</small></span><span class="tag">ACTIVE</span></div>
+      <div class="biz"><span class="ava alt">SH</span><span><b>Side Hustle</b><small>5 invoices · ₦96,000 invoiced</small></span><span class="tag ghost">Switch</span></div>
+      <div class="biz"><span class="ava alt">+</span><span><b>Add business</b><small>New profile, logo &amp; bank details</small></span><span class="tag ghost">Add</span></div>
     </div>
   </div>
 </section>
 
-<section class="alt" id="screenshots">
+<section class="alt" id="how">
   <div class="wrap">
-    <h2>See Invoxa in action</h2>
-    <p class="lead">Flat black and gold, simple enough for anybody on your team to use.</p>
+    <p class="eyebrow reveal">How it works</p>
+    <h2 class="reveal">From download to paid<br>in minutes</h2>
+    <p class="lead reveal">No sign-up wall. No data needed. Your invoices live safely on your phone.</p>
+    <div class="grid3">
+      <div class="card reveal"><div class="step-num">1</div><h3>Download &amp; install</h3><p>Tap any Download button on this page. Open the Invoxa.apk file and allow “install unknown apps” if your phone asks.</p></div>
+      <div class="card reveal"><div class="step-num">2</div><h3>Set up your business</h3><p>Add your business name, logo, phone and bank details once — they appear on every invoice you send.</p></div>
+      <div class="card reveal"><div class="step-num">3</div><h3>Create, send, get paid</h3><p>Bill a customer, share the PDF on WhatsApp, then mark it Paid when the transfer lands. Updates pop up in the app.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="screenshots">
+  <div class="wrap">
+    <p class="eyebrow reveal">Inside the app</p>
+    <h2 class="reveal">Clean. Compact. <span class="gold">Serious.</span></h2>
+    <p class="lead reveal">Flat black and gold, simple enough for anybody on your team to use.</p>
     <div class="shots">
-      <div class="shot">
-        <div class="phone" aria-hidden="true"><div class="screen">
-          <div class="p-head">Invoxa</div>
-          <p class="p-hi">Let's track your payments.</p>
-          <div class="p-stats">
-            <div class="p-stat"><div class="lbl"><span class="dot g"></span>Paid</div><div class="amt">₦350,000</div></div>
-            <div class="p-stat"><div class="lbl"><span class="dot y"></span>Outstanding</div><div class="amt">₦125,000</div></div>
-          </div>
-          <p class="p-sec">Recent Invoices</p>
-          <div class="p-row"><span class="ava">AF</span><span><span class="who">Ada Fabrics</span><br><span class="meta">INV-0007</span></span><span class="right"><span class="money">₦75,000</span><br><span class="chip paid">PAID</span></span></div>
-          <div class="p-row"><span class="ava alt">KB</span><span><span class="who">Kemi Boutique</span><br><span class="meta">INV-0003</span></span><span class="right"><span class="money">₦32,000</span><br><span class="chip unpaid">UNPAID</span></span></div>
+      <div class="shot reveal">
+        <div class="phone-wrap" aria-hidden="true"><div class="phone"><div class="screen">
+          <div class="notch"></div>
+          <div class="p-top"><span class="p-biz">Your Business <em>⌄</em></span><span class="p-switch">⇄ Switch</span></div>
+          <p class="p-lbl">Total invoiced</p><div class="p-total">₦475,000</div>
+          <div class="p-cards"><div class="p-paid"><div class="l">Paid</div><div class="a">₦350,000</div></div><div class="p-due"><div class="l">Outstanding</div><div class="a">₦125,000</div></div></div>
+          <p class="p-sec">Recent Invoices <span>See all</span></p>
+          <div class="p-row"><span class="tile">🧾</span><span><span class="who">Ada Fabrics</span><br><span class="meta">INV-0007</span></span><span class="right"><span class="money">₦75,000</span><br><span class="chip paid">PAID</span></span></div>
+          <div class="p-row"><span class="tile">🧾</span><span><span class="who">Kemi Boutique</span><br><span class="meta">INV-0003</span></span><span class="right"><span class="money">₦32,000</span><br><span class="chip due">DUE</span></span></div>
           <span class="p-new">+ New Invoice</span>
-        </div></div>
+        </div></div></div>
         <h3>Home</h3><p>Paid vs outstanding, always in view.</p>
       </div>
-      <div class="shot">
-        <div class="phone" aria-hidden="true"><div class="screen">
-          <div class="p-head" style="margin-bottom:14px">Create Invoice</div>
+      <div class="shot reveal">
+        <div class="phone-wrap" aria-hidden="true"><div class="phone"><div class="screen">
+          <div class="notch"></div>
+          <div class="p-biz" style="font-size:17px;margin-bottom:16px">Create Invoice</div>
           <div class="field"><div class="fl">Customer</div><div class="fv">Ada Fabrics</div></div>
           <div class="field"><div class="fl">Item</div><div class="fv">Website Design — 1 × ₦45,000</div></div>
           <div class="field"><div class="fl">Item</div><div class="fv">Branding Package — 1 × ₦25,000</div></div>
@@ -240,11 +344,12 @@
           <div class="tot"><span>VAT</span><span>₦5,000</span></div>
           <div class="tot big"><span>Total</span><span>₦75,000</span></div>
           <span class="p-new">✓ Save Invoice</span>
-        </div></div>
-        <h3>Create Invoice</h3><p>Items, VAT and totals handled for you.</p>
+        </div></div></div>
+        <h3>Create Invoice</h3><p>Items, discount, VAT and totals handled.</p>
       </div>
-      <div class="shot">
-        <div class="phone" aria-hidden="true"><div class="screen">
+      <div class="shot reveal">
+        <div class="phone-wrap" aria-hidden="true"><div class="phone"><div class="screen">
+          <div class="notch"></div>
           <div class="receipt">
             <div class="r-head"><span class="r-biz">Your Business</span><span class="r-inv">INVOICE<b>INV-0007</b></span></div>
             <div style="font-size:12px;color:#666">Billed to <b style="color:#161616">Ada Fabrics</b></div>
@@ -258,65 +363,94 @@
             <div class="r-foot">Powered by Invoxa by GEM</div>
           </div>
           <span class="p-new">Share PDF</span>
-        </div></div>
+        </div></div></div>
         <h3>Receipt</h3><p>The clean invoice your customer receives.</p>
       </div>
     </div>
   </div>
 </section>
 
-<section id="pricing">
+<section class="alt" id="pricing">
   <div class="wrap">
-    <h2 style="text-align:center">Pricing</h2>
-    <p class="lead" style="margin-left:auto;margin-right:auto;text-align:center">Start free. Talk to GEM when you want help setting it up for your business.</p>
-    <div class="price-card">
-      <p class="eyebrow" style="margin:0">Invoxa App</p>
+    <p class="eyebrow reveal" style="text-align:center">Pricing</p>
+    <h2 class="reveal" style="text-align:center">Start free. Grow properly.</h2>
+    <p class="lead reveal" style="margin-left:auto;margin-right:auto;text-align:center">Talk to GEM when you want help setting it up for your business.</p>
+    <div class="price-card reveal">
+      <p class="eyebrow" style="margin:0">Invoxa App · v1.0.8</p>
       <div class="amount">Free <span class="gold">to download</span></div>
-      <p style="color:#b0b0b0">Full invoice app for your Android phone.</p>
+      <p style="color:#a8a8a8">Full invoice app for your Android phone.</p>
       <ul>
         <li><span class="tick">✓</span>Unlimited invoices, in naira</li>
+        <li><span class="tick">✓</span>Multiple businesses, switch in a tap</li>
         <li><span class="tick">✓</span>Paid / Unpaid tracking &amp; reports</li>
         <li><span class="tick">✓</span>PDF sharing on WhatsApp</li>
         <li><span class="tick">✓</span>Works offline, data stays on your phone</li>
         <li><span class="tick">✓</span>Setup &amp; support from GEM available</li>
       </ul>
-      <a class="btn" style="font-size:18px;padding:16px 32px;border-radius:16px" href="https://github.com/greatmondayekele-prog/invoxa/releases/download/v1.0.8/Invoxa.apk">⬇ Download Invoxa</a>
-      <p class="note">Want it set up for your business, or need support?<br><a class="gold" style="font-weight:800" href="https://wa.me/2348068648958">Contact GEM on WhatsApp</a></p>
+      <a class="btn" style="font-size:18px;padding:16px 36px" href="https://github.com/greatmondayekele-prog/invoxa/releases/download/v1.0.8/Invoxa.apk">⬇ Download Invoxa</a>
+      <p class="note">Want it set up for your business, or need support?<br><a class="gold" style="font-weight:800" href="https://wa.me/2348068648958">Contact GEM on WhatsApp · 0806 864 8958</a></p>
     </div>
   </div>
 </section>
 
-<section class="alt" id="faq">
+<section id="faq">
   <div class="wrap">
-    <h2 style="text-align:center">Frequently asked questions</h2>
-    <p class="lead" style="margin-left:auto;margin-right:auto;text-align:center">Quick answers before you download.</p>
+    <p class="eyebrow reveal" style="text-align:center">FAQ</p>
+    <h2 class="reveal" style="text-align:center">Questions, answered</h2>
+    <p class="lead reveal" style="margin-left:auto;margin-right:auto;text-align:center">Quick answers before you download.</p>
     <div class="faq">
-      <details><summary>Is Invoxa free?</summary><p>Yes — Invoxa is free to download and use. If you want GEM to help set it up for your business or you need support, message us on WhatsApp.</p></details>
-      <details><summary>Is it Android only?</summary><p>Yes, for now Invoxa is an Android app (APK). Download it from this page and install it on your Android phone.</p></details>
-      <details><summary>Does it work offline?</summary><p>Yes. Your invoices and business profile are saved on your phone, so you can create and track invoices without data. You only need internet to share an invoice on WhatsApp.</p></details>
-      <details><summary>Will my data stay when I update?</summary><p>Yes. Install the new version over the old one and your invoices, customers and profile stay saved on your phone.</p></details>
-      <details><summary>How do customers pay me?</summary><p>Your bank details are printed on every invoice. Your customer transfers to your account, then you mark the invoice Paid in the app.</p></details>
+      <details class="reveal"><summary>Is Invoxa free?</summary><p>Yes — Invoxa is free to download and use. If you want GEM to help set it up for your business or you need support, message us on WhatsApp.</p></details>
+      <details class="reveal"><summary>Is it Android only?</summary><p>Yes, for now Invoxa is an Android app (APK). Download it from this page and install it on your Android phone.</p></details>
+      <details class="reveal"><summary>Does it work offline?</summary><p>Yes. Your invoices and business profile are saved on your phone, so you can create and track invoices without data. You only need internet to share an invoice on WhatsApp.</p></details>
+      <details class="reveal"><summary>Can I run two businesses in it?</summary><p>Yes. Add each business with its own profile, logo and bank details, then tap your business name on the home screen to switch. Invoices and numbering stay separate.</p></details>
+      <details class="reveal"><summary>Will my data stay when I update?</summary><p>Yes. When an update pops up in the app, install it over the old version and your invoices, customers and profiles stay saved on your phone.</p></details>
+      <details class="reveal"><summary>How do customers pay me?</summary><p>Your bank details are printed on every invoice. Your customer transfers to your account, then you mark the invoice Paid in the app.</p></details>
     </div>
   </div>
 </section>
 
 <div class="final">
+  <div class="glow glow-a" style="top:-120px;right:20%"></div>
   <div class="wrap">
-    <h2>Ready to get <span class="gold">paid properly?</span></h2>
-    <p class="lead">Download Invoxa now and send your first professional invoice today.</p>
-    <a class="btn" style="font-size:20px;padding:19px 40px;border-radius:18px" href="https://github.com/greatmondayekele-prog/invoxa/releases/download/v1.0.8/Invoxa.apk">⬇ Download Invoxa APK</a>
-    <p class="note">Android &bull; Free to download &bull; Works offline</p>
+    <h2 class="reveal">Ready to get <span class="gold">paid properly?</span></h2>
+    <p class="lead reveal">Download Invoxa now and send your first professional invoice today.</p>
+    <a class="btn reveal" style="font-size:20px;padding:19px 44px" href="https://github.com/greatmondayekele-prog/invoxa/releases/download/v1.0.8/Invoxa.apk">⬇ Download Invoxa APK</a>
+    <p class="note reveal">Android &bull; Free to download &bull; Works offline &bull; is.gd/invoxa</p>
   </div>
 </div>
 
 <footer>
   <div class="wrap foot">
     <span><b style="color:#fff">Invoxa</b> by GEM Graphics &amp; Animation</span>
-    <a href="https://wa.me/2348068648958">WhatsApp GEM</a>
+    <a href="https://wa.me/2348068648958">WhatsApp GEM · 0806 864 8958</a>
     <a href="https://greatekelemondayportfolio.netlify.app/">GEM Portfolio</a>
     <span class="sp">Websites &bull; Promo videos &bull; Animation &bull; Graphic design</span>
   </div>
 </footer>
 
+<script>
+// duplicate marquee for seamless loop
+var mq=document.getElementById('mq');mq.innerHTML+=mq.innerHTML;
+// scroll reveal
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12});
+document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
+// subtle gold dust
+(function(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var c=document.getElementById('dust'),x=c.getContext('2d'),W,H,P=[];
+  function size(){W=c.width=innerWidth;H=c.height=innerHeight}
+  size();addEventListener('resize',size);
+  var N=Math.min(70,Math.floor(innerWidth/16));
+  for(var i=0;i<N;i++)P.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*1.8+.4,s:Math.random()*.35+.08,o:Math.random()*.5+.15,ph:Math.random()*6.28});
+  (function tick(t){
+    x.clearRect(0,0,W,H);
+    for(var i=0;i<P.length;i++){var p=P[i];p.y-=p.s;p.x+=Math.sin(t/1600+p.ph)*.18;
+      if(p.y<-4){p.y=H+4;p.x=Math.random()*W}
+      x.beginPath();x.arc(p.x,p.y,p.r,0,6.29);
+      x.fillStyle='rgba(232,179,60,'+(p.o*(0.65+0.35*Math.sin(t/700+p.ph)))+')';x.fill();}
+    requestAnimationFrame(tick);
+  })(0);
+})();
+</script>
 </body>
 </html>
